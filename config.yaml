@@ -120,7 +120,7 @@ organization:
   # Plan mode: manual rebuilds only, or automatic refresh when new explained files are added.
   plan_mode: manual
   # Include additional topic copies in the plan automatically.
-  suggest_reuse: true
+  suggest_reuse: false
   # Assess additional topic labels in batches using cached file explanations.
   reuse_batch_size: 3
   # Legacy setting (ignored): there is no longer a global one-pair limit.
