@@ -1,6 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID, uuid4
 
 
 class ScanTrigger(StrEnum):
@@ -20,7 +21,7 @@ class ScanStatus(StrEnum):
 @dataclass(kw_only=True)
 class ScanRun:
     # Identity
-    id: str
+    id: UUID = field(default_factory=uuid4)
 
     # Run
     trigger: ScanTrigger

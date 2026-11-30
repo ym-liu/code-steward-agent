@@ -4,12 +4,13 @@ A local background agent that finds and organizes scripts and other code artifac
 
 ## Stack
 
-| Tool    | Role                                                                         |
-| ------- | ---------------------------------------------------------------------------- |
-| uv      | Package manager that handles Python, dependencies and `.venv/`               |
-| Python  | Programming language the project is written in                               |
-| FastAPI | Web framework that defines the REST API (maps URLs to Python functions)      |
-| Uvicorn | Web server that runs the API locally (receives requests at `localhost:8000`) |
+| Tool       | Role                                                                         |
+| ---------- | ---------------------------------------------------------------------------- |
+| uv         | Package manager that handles Python, dependencies and `.venv/`               |
+| Python     | Programming language the project is written in                               |
+| FastAPI    | Web framework that defines the REST API (maps URLs to Python functions)      |
+| Uvicorn    | Web server that runs the API locally (receives requests at `localhost:8000`) |
+| SQLAlchemy | Talks to the SQLite DB: each Python row class is one table                   |
 
 ## Docs
 
@@ -82,14 +83,16 @@ Check and format the code:
 ```bash
 uv run ruff check --fix .
 uv run ruff format .
+uv run ty check
 uv run lint-imports
 ```
 
 - `ruff check`: finds bugs, unused imports and style problems (`--fix` fixes the easy ones)
 - `ruff format`: rewrites the code in a consistent style
+- `ty check`: checks types, e.g. passing a `str` where a `Path` is expected
 - `lint-imports`: checks the [layer rules](docs/architecture/layers.md), e.g. `api/` never imports `db/`
 
-Ruff also runs on every commit, and all three run in CI. To run all pre-commit hooks on the whole repo:
+Ruff and ty also run on every commit, and all four run in CI. To run all pre-commit hooks on the whole repo:
 
 ```bash
 uv run pre-commit run --all-files

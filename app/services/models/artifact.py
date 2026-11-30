@@ -1,7 +1,8 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from uuid import UUID, uuid4
 
 
 class ArtifactKind(StrEnum):
@@ -25,7 +26,7 @@ class ArtifactStatus(StrEnum):
 @dataclass(kw_only=True)
 class Artifact:
     # Identity
-    id: str
+    id: UUID = field(default_factory=uuid4)
 
     # Location
     root: Path

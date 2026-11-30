@@ -24,4 +24,4 @@ Small things to come back to later.
 ## Tooling
 
 - **Protect `main`**: in the GitHub repo settings, require CI to pass before a PR can merge.
-- **`.gitignore`**: add `*.sqlite3`, `*.log` and `.env` as soon as those files exist.
+- **`.gitignore`**: add `*.log` and `.env` as soon as those files exist.

@@ -8,7 +8,7 @@ flowchart TB
     config["<b>core/config.py</b><br/>settings from config.yaml"]
     api["<b>api/</b><br/>routes, request/response schemas"]
     services["<b>services/</b><br/>business logic, models, rules"]
-    db["<b>db/</b><br/>SQLite: setup, rows, queries"]
+    db["<b>db/</b><br/>SQLite via SQLAlchemy: setup, rows, queries"]
     integrations["<b>integrations/</b><br/>watcher, later AI and git"]
 
     main --> config
@@ -45,46 +45,47 @@ Each layer has its own models.
 
 ```
 app/
-├── main.py              # setup: config, DB, watcher, services, the API
+├── main.py                    # setup: config, DB, watcher, services, the API
 ├── core/
-│   └── config.py        # settings model, loads config.yaml
+│   └── config.py              # settings model, loads config.yaml
 ├── api/
-│   ├── deps.py          # Depends functions that hand routes the services
+│   ├── deps.py                # Depends functions that hand routes the services
 │   └── routes/
-│       ├── artifacts.py # /artifacts routes and their request/response schemas
-│       ├── scans.py     # /scans
-│       ├── system.py    # /system/health, /system/status, /system/start, /system/stop
-│       └── logs.py      # /logs
+│       ├── artifacts.py       # /artifacts routes and their request/response schemas
+│       ├── scans.py           # /scans
+│       ├── system.py          # /system/health, /system/status, /system/start, /system/stop
+│       └── logs.py            # /logs
 ├── services/
 │   ├── models/
-│   │   ├── artifact.py  # Artifact, its kinds and statuses
-│   │   └── scan.py      # ScanRun, its triggers and statuses
-│   ├── agent.py         # the service loop
-│   ├── inbox.py         # batches changed paths and scan requests
-│   ├── scanner.py       # walks folders, hashes files, finds what changed
+│   │   ├── artifact.py        # Artifact, its kinds and statuses
+│   │   └── scan.py            # ScanRun, its triggers and statuses
+│   ├── agent.py               # the service loop
+│   ├── artifact_repository.py # saves and loads artifacts, converts rows
+│   ├── inbox.py               # batches changed paths and scan requests
+│   ├── scanner.py             # walks folders, hashes files, finds what changed
 │   └── rules/
-│       ├── scope.py     # should this path be scanned?
-│       ├── classify.py  # what kind of file is this?
-│       └── identity.py  # is this the same file as before?
+│       ├── scope.py           # should this path be scanned?
+│       ├── classify.py        # what kind of file is this?
+│       └── identity.py        # is this the same file as before?
 ├── db/
-│   ├── database.py      # opens the SQLite file, creates the tables
-│   ├── rows.py          # row classes, e.g. ArtifactRow
-│   └── artifacts.py     # artifact queries: save, get, list
+│   ├── database.py            # opens the SQLite file, creates the tables
+│   ├── rows.py                # row classes, one per table, e.g. ArtifactRow
+│   └── artifacts.py           # artifact queries: get, list, upsert
 └── integrations/
-    ├── watcher/         # OS file events via watchdog
-    ├── ai/              # later: AI providers
-    └── git/             # later: versioning the organized library
+    ├── watcher/               # OS file events via watchdog
+    ├── ai/                    # later: AI providers
+    └── git/                   # later: versioning the organized library
 
 tests/
-├── core/                # temp config files
-├── services/            # temp SQLite, fake events
-├── db/                  # temp SQLite
-├── integrations/        # real watchdog
-└── api/                 # FastAPI TestClient
+├── core/                      # temp config files
+├── services/                  # temp SQLite, fake events
+├── db/                        # temp SQLite
+├── integrations/              # real watchdog
+└── api/                       # FastAPI TestClient
 ```
 
 - **`api/routes/`**: one file per resource, with its routes and schemas together.
 - **`services/rules/`**: pure functions, no I/O.
-- **`db/`**: one query file per table.
+- **`db/`**: one query file per table. Query functions use the standard verbs: `get_*` (one row by ID, `None` if missing), `list_*`, `create_*`, `update_*`, `upsert_*` (create or update), `delete_*`.
 - **`tests/`**: mirrors the layers, so each folder has one kind of test.
 - **File names**: can change. This is not a contract.
