@@ -9,7 +9,7 @@ flowchart TB
     api["<b>api/</b><br/>routes, request/response schemas"]
     services["<b>services/</b><br/>business logic, models, rules"]
     db["<b>db/</b><br/>SQLite via SQLAlchemy: setup, rows, queries"]
-    integrations["<b>integrations/</b><br/>watcher, later AI and git"]
+    integrations["<b>integrations/</b><br/>file system, watcher, later AI and git"]
 
     main --> config
     main --> api
@@ -72,7 +72,7 @@ app/
 │   │   ├── scan_runs.py # ScanRunRepository: same for scan runs
 │   │   └── times.py     # time format shared by both
 │   ├── inbox.py         # batches changed paths and scan requests
-│   ├── scanner.py       # walks folders, hashes files, finds what changed
+│   ├── scanner.py       # compares the disk with the DB, finds what changed
 │   └── rules/
 │       ├── scope.py     # should this path be scanned?
 │       ├── classify.py  # what kind of file is this?
@@ -83,6 +83,7 @@ app/
 │   ├── artifacts.py     # artifact queries: get, list, upsert
 │   └── scan_runs.py     # scan run queries: get, upsert
 └── integrations/
+    ├── filesystem.py    # walks folders, stats and hashes files
     ├── watcher/         # OS file events via watchdog
     ├── ai/              # later: AI providers
     └── git/             # later: versioning the organized library
@@ -91,7 +92,7 @@ tests/
 ├── core/                # temp config files
 ├── services/            # temp SQLite, fake events
 ├── db/                  # temp SQLite
-├── integrations/        # real watchdog
+├── integrations/        # real file system, real watchdog
 └── api/                 # FastAPI TestClient
 ```
 

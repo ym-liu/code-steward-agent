@@ -1,0 +1,98 @@
+import hashlib
+from datetime import UTC
+
+import pytest
+
+from app.integrations.filesystem import hash_file, stat_file, walk_files
+
+
+def write(path, text="print('hi')"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def keep_all(path, is_folder):
+    return True
+
+
+def walk(root, keep=keep_all):
+    unreadable = []
+    files = {path.relative_to(root).as_posix() for path in walk_files(root, keep, unreadable.append)}
+    return files, unreadable
+
+
+# walk_files
+
+
+def test_walk_yields_files_at_any_depth(tmp_path):
+    write(tmp_path / "backup.py")
+    write(tmp_path / "tools" / "deep" / "deploy.sh")
+
+    files, _ = walk(tmp_path)
+
+    assert files == {"backup.py", "tools/deep/deploy.sh"}
+
+
+def test_walk_never_enters_rejected_folders(tmp_path):
+    write(tmp_path / "node_modules" / "lib.js")
+    asked = []
+
+    def keep(path, is_folder):
+        asked.append(path.name)
+        return path.name != "node_modules"
+
+    files, _ = walk(tmp_path, keep)
+
+    assert files == set()
+    assert "lib.js" not in asked
+
+
+def test_walk_skips_rejected_files(tmp_path):
+    write(tmp_path / "backup.py")
+    write(tmp_path / "notes.tmp")
+
+    files, _ = walk(tmp_path, lambda path, is_folder: path.suffix != ".tmp")
+
+    assert files == {"backup.py"}
+
+
+def test_walk_skips_symlinks(tmp_path):
+    target = write(tmp_path / "outside" / "real.py")
+    root = tmp_path / "watched"
+    root.mkdir()
+    try:
+        (root / "link.py").symlink_to(target)
+    except OSError:
+        pytest.skip("creating symlinks needs extra rights on this OS")
+
+    files, _ = walk(root)
+
+    assert files == set()
+
+
+def test_walk_reports_unreadable_folders(tmp_path):
+    missing = tmp_path / "unplugged"
+
+    files, unreadable = walk(missing)
+
+    assert files == set()
+    assert unreadable == [missing]
+
+
+# stat_file and hash_file
+
+
+def test_stat_gives_size_and_utc_time(tmp_path):
+    path = write(tmp_path / "backup.py", "12345")
+
+    stat = stat_file(path)
+
+    assert stat.size == 5
+    assert stat.modified_at.tzinfo == UTC
+
+
+def test_hash_is_sha256_of_the_content(tmp_path):
+    path = write(tmp_path / "backup.py", "print('backup')")
+
+    assert hash_file(path) == hashlib.sha256(b"print('backup')").hexdigest()

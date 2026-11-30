@@ -1,1 +1,1 @@
-"""External systems, one folder each: watcher, later AI and git."""
+"""External systems: the file system and watcher, later AI and git."""

@@ -4,6 +4,7 @@ from threading import Event
 
 import pytest
 
+from app.integrations.filesystem import walk_files
 from app.services.models.artifact import ArtifactStatus
 from app.services.models.scan import ScanStatus, ScanTrigger
 from app.services.repositories.artifacts import ArtifactRepository
@@ -89,18 +90,6 @@ def test_ignored_folder_is_skipped(scanner, artifacts, watched):
     scan(scanner)
 
     assert by_path(artifacts).keys() == {"backup.py"}
-
-
-def test_symlink_is_skipped(scanner, artifacts, watched, tmp_path):
-    target = write(tmp_path / "outside.py")
-    try:
-        (watched / "link.py").symlink_to(target)
-    except OSError:
-        pytest.skip("creating symlinks needs extra rights on this OS")
-
-    scan(scanner)
-
-    assert by_path(artifacts) == {}
 
 
 # Known files
@@ -192,11 +181,11 @@ def test_unreadable_folder_keeps_its_artifacts(scanner, artifacts, watched, monk
     write(watched / "private" / "key.py")
     scan(scanner)
 
-    def walk_with_error(root, unreadable_folders):
-        unreadable_folders.append(watched / "private")
+    def walk_with_error(root, keep, on_unreadable):
+        on_unreadable(watched / "private")
         return iter([])
 
-    monkeypatch.setattr(scanner, "_walk", walk_with_error)
+    monkeypatch.setattr("app.services.scanner.walk_files", walk_with_error)
     run = scan(scanner)
 
     assert by_path(artifacts)["private/key.py"].status == ArtifactStatus.ACTIVE
@@ -261,15 +250,14 @@ def test_stopped_scan_deletes_nothing(scanner, artifacts, watched, monkeypatch):
         write(watched / name)
     scan(scanner)
     stop = Event()
-    walk = scanner._walk
 
-    def walk_then_stop(root, unreadable_folders):
-        for number, path in enumerate(walk(root, unreadable_folders)):
+    def walk_then_stop(root, keep, on_unreadable):
+        for number, path in enumerate(walk_files(root, keep, on_unreadable)):
             if number == 1:
                 stop.set()
             yield path
 
-    monkeypatch.setattr(scanner, "_walk", walk_then_stop)
+    monkeypatch.setattr("app.services.scanner.walk_files", walk_then_stop)
     run = scanner.run_full_scan(ScanTrigger.MANUAL, stop)
 
     assert run.status == ScanStatus.INTERRUPTED

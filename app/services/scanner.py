@@ -1,9 +1,9 @@
-import hashlib
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 
+from app.integrations.filesystem import hash_file, stat_file, walk_files
 from app.services.models.artifact import Artifact, ArtifactStatus
 from app.services.models.scan import FoundFile, ScanRun, ScanStatus, ScanTrigger
 from app.services.repositories.artifacts import ArtifactRepository
@@ -99,7 +99,7 @@ class Scanner:
         possible_moves: list[FoundFile] = []
         unreadable_folders: list[Path] = []
 
-        for path in self._walk(root, unreadable_folders):
+        for path in walk_files(root, self._is_in_scope, unreadable_folders.append):
             if stop.is_set():
                 break
             artifact = known.pop(path.relative_to(root), None)
@@ -166,41 +166,21 @@ class Scanner:
                 batch.add(artifact)
                 scan.deleted += 1
 
-    def _walk(self, root: Path, unreadable_folders: list[Path]) -> Iterator[Path]:
-        """Yield files in scope. Skips links, and folders out of scope without going inside."""
-        for folder, subfolders, files in root.walk(
-            on_error=lambda error: unreadable_folders.append(Path(error.filename))
-        ):
-            subfolders[:] = [
-                name for name in subfolders if not _is_link(folder / name) and self._is_in_scope(folder / name, True)
-            ]
-            for name in files:
-                path = folder / name
-                if not _is_link(path) and self._is_in_scope(path, False):
-                    yield path
-
     def _read_file(self, root: Path, path: Path, artifact: Artifact | None) -> FoundFile | None:
         """Stat the file, hash it if it's new or changed. `None` if it changed while hashing."""
-        before = path.stat()
-        size = before.st_size
-        modified_at = datetime.fromtimestamp(before.st_mtime, UTC)
+        before = stat_file(path)
         relative_path = path.relative_to(root)
 
         # Check: Unchanged, no need to hash again
-        if artifact is not None and (artifact.size, artifact.modified_at) == (size, modified_at):
-            return FoundFile(relative_path=relative_path, size=size, modified_at=modified_at, hash=artifact.hash)
+        if artifact is not None and (artifact.size, artifact.modified_at) == (before.size, before.modified_at):
+            return FoundFile(
+                relative_path=relative_path, size=before.size, modified_at=before.modified_at, hash=artifact.hash
+            )
 
-        file_hash = self._hash(path, size)
-        after = path.stat()
-        if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        file_hash = hash_file(path) if before.size <= self._max_file_size else None
+        if stat_file(path) != before:
             return None
-        return FoundFile(relative_path=relative_path, size=size, modified_at=modified_at, hash=file_hash)
-
-    def _hash(self, path: Path, size: int) -> str | None:
-        if size > self._max_file_size:
-            return None
-        with path.open("rb") as file:
-            return hashlib.file_digest(file, "sha256").hexdigest()
+        return FoundFile(relative_path=relative_path, size=before.size, modified_at=before.modified_at, hash=file_hash)
 
     def _is_in_scope(self, path: Path, is_folder: bool) -> bool:
         return is_in_scope(path, self._watched_folders, self._deny_paths, self._ignore, is_folder=is_folder)
@@ -271,10 +251,6 @@ def _new_artifact(root: Path, found: FoundFile) -> Artifact:
 def _set_status(artifact: Artifact, status: ArtifactStatus) -> None:
     artifact.status = status
     artifact.status_changed_at = _now()
-
-
-def _is_link(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
 
 
 def _now() -> datetime:
