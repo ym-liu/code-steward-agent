@@ -2,6 +2,7 @@ import hashlib
 from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event
 
 from app.services.models.artifact import Artifact, ArtifactStatus
 from app.services.models.scan import FoundFile, ScanRun, ScanStatus, ScanTrigger
@@ -51,13 +52,17 @@ class Scanner:
         self._ignore = ignore
         self._max_file_size = max_file_size
 
-    def run_full_scan(self, trigger: ScanTrigger) -> ScanRun:
+    def run_full_scan(self, trigger: ScanTrigger, stop: Event | None = None) -> ScanRun:
+        """Scan every watched folder. Setting `stop` ends it early, as `interrupted`."""
+        stop = stop or Event()
         scan = ScanRun(trigger=trigger, started_at=_now())
         self._scan_runs.save(scan)
 
         try:
             for root in self._watched_folders:
-                self._scan_root(root, scan)
+                if not self._scan_root(root, scan, stop):
+                    self._finish(scan, ScanStatus.INTERRUPTED)
+                    return scan
         except Exception as error:
             self._finish(scan, ScanStatus.FAILED, str(error))
             raise
@@ -65,20 +70,29 @@ class Scanner:
         self._finish(scan, ScanStatus.COMPLETED)
         return scan
 
-    def _scan_root(self, root: Path, scan: ScanRun) -> None:
+    def _scan_root(self, root: Path, scan: ScanRun, stop: Event) -> bool:
+        """`False` if stopped before the end."""
         known = {artifact.relative_path: artifact for artifact in self._artifacts.list_in_root(root, NOT_DELETED)}
         batch = _Batch(lambda artifacts: self._save(artifacts, scan))
 
-        if root.is_dir():
-            possible_moves, unreadable_folders = self._walk_root(root, known, scan, batch)
-            self._sort_not_found(root, list(known.values()), possible_moves, unreadable_folders, scan, batch)
-        else:
+        if not root.is_dir():
             _mark_missing(known.values(), batch)
+            batch.save()
+            return True
 
+        possible_moves, unreadable_folders = self._walk_root(root, known, scan, batch, stop)
+
+        # Check: Stopped mid-walk. Files not walked yet must not look deleted
+        if stop.is_set():
+            batch.save()
+            return False
+
+        self._sort_not_found(root, list(known.values()), possible_moves, unreadable_folders, scan, batch)
         batch.save()
+        return True
 
     def _walk_root(
-        self, root: Path, known: dict[Path, Artifact], scan: ScanRun, batch: _Batch
+        self, root: Path, known: dict[Path, Artifact], scan: ScanRun, batch: _Batch, stop: Event
     ) -> tuple[list[FoundFile], list[Path]]:
         """Compare every file on disk with the DB. Found artifacts are removed from `known`."""
         known_hashes = {artifact.hash for artifact in known.values() if artifact.hash}
@@ -86,6 +100,8 @@ class Scanner:
         unreadable_folders: list[Path] = []
 
         for path in self._walk(root, unreadable_folders):
+            if stop.is_set():
+                break
             artifact = known.pop(path.relative_to(root), None)
             try:
                 found = self._read_file(root, path, artifact)

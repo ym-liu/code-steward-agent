@@ -4,7 +4,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.db.rows import ScanRunRow
-from app.db.scan_runs import get_scan_run, upsert_scan_run
+from app.db.scan_runs import get_scan_run, list_scan_runs_with_status, upsert_scan_run
 from app.services.models.scan import ScanRun, ScanStatus, ScanTrigger
 from app.services.repositories.times import format_time, parse_time
 
@@ -25,6 +25,10 @@ class ScanRunRepository:
             if row is None:
                 return None
             return _to_scan_run(row)
+
+    def list_with_status(self, status: ScanStatus) -> list[ScanRun]:
+        with Session(self._engine) as session:
+            return [_to_scan_run(row) for row in list_scan_runs_with_status(session, status.value)]
 
 
 def _to_row(scan_run: ScanRun) -> ScanRunRow:

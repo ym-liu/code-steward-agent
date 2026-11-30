@@ -43,3 +43,12 @@ def test_finished_scan_comes_back_the_same(repository):
 
 def test_get_returns_none_for_unknown_id(repository):
     assert repository.get(uuid4()) is None
+
+
+def test_list_with_status_returns_only_that_status(repository):
+    running = ScanRun(trigger=ScanTrigger.STARTUP, started_at=NOW)
+    done = ScanRun(trigger=ScanTrigger.STARTUP, started_at=NOW, status=ScanStatus.COMPLETED)
+    repository.save(running)
+    repository.save(done)
+
+    assert repository.list_with_status(ScanStatus.RUNNING) == [running]

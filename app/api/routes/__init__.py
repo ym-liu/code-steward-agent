@@ -1,1 +1,1 @@
-"""Routes, one module per resource, with their request/response schemas."""
+"""Routes, one module per resource. Their models are in `api/schemas/`."""

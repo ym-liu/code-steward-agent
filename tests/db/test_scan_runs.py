@@ -1,7 +1,9 @@
+from dataclasses import replace
+
 from sqlalchemy.orm import Session
 
 from app.db.rows import ScanRunRow
-from app.db.scan_runs import get_scan_run, upsert_scan_run
+from app.db.scan_runs import get_scan_run, list_scan_runs_with_status, upsert_scan_run
 
 
 def make_row():
@@ -32,3 +34,14 @@ def test_get_returns_upserted_scan_run(engine):
 def test_get_returns_none_for_unknown_id(engine):
     with Session(engine) as session:
         assert get_scan_run(session, "not-saved") is None
+
+
+def test_list_with_status_skips_other_statuses(engine):
+    running = make_row()
+    done = replace(make_row(), id="done", status="completed")
+    with Session(engine) as session, session.begin():
+        upsert_scan_run(session, running)
+        upsert_scan_run(session, done)
+
+    with Session(engine) as session:
+        assert list_scan_runs_with_status(session, "running") == [running]

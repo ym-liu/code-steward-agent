@@ -47,18 +47,25 @@ Each layer has its own models.
 app/
 ├── main.py              # setup: config, DB, watcher, services, the API
 ├── core/
-│   └── config.py        # settings model, loads config.yaml
+│   ├── config.py        # settings model, loads config.yaml
+│   └── priority.py      # lowers CPU and disk priority at startup
 ├── api/
 │   ├── deps.py          # Depends functions that hand routes the services
-│   └── routes/
-│       ├── artifacts.py # /artifacts routes and their request/response schemas
-│       ├── scans.py     # /scans
-│       ├── system.py    # /system/health, /system/status, /system/start, /system/stop
-│       └── logs.py      # /logs
+│   ├── routes/
+│   │   ├── artifacts.py # /artifacts
+│   │   ├── scans.py     # /scans
+│   │   ├── system.py    # /system/health, /system/status, /system/start, /system/stop
+│   │   └── logs.py      # /logs
+│   └── schemas/         # request and response models, one file per resource
+│       ├── artifacts.py # ArtifactResponse
+│       ├── scans.py     # scan requests, ScanRunResponse
+│       ├── system.py    # HealthResponse, StatusResponse
+│       └── logs.py      # log entries
 ├── services/
 │   ├── models/
+│   │   ├── agent.py     # AgentState, AgentStatus
 │   │   ├── artifact.py  # Artifact, its kinds and statuses
-│   │   └── scan.py      # ScanRun, its triggers and statuses
+│   │   └── scan.py      # ScanRun, its triggers and statuses, FoundFile
 │   ├── agent.py         # the service loop
 │   ├── repositories/
 │   │   ├── artifacts.py # ArtifactRepository: saves and loads artifacts, converts rows
@@ -88,7 +95,7 @@ tests/
 └── api/                 # FastAPI TestClient
 ```
 
-- **`api/routes/`**: one file per resource, with its routes and schemas together.
+- **`api/routes/` and `api/schemas/`**: one file per resource in each, e.g. `routes/scans.py` and `schemas/scans.py`. Schemas are only the JSON shape.
 - **`services/rules/`**: pure functions, no I/O.
 - **`db/`**: one query file per table. Query functions use the standard verbs: `get_*` (one row by ID, `None` if missing), `list_*`, `create_*`, `update_*`, `upsert_*` (create or update), `delete_*`.
 - **`tests/`**: mirrors the layers, so each folder has one kind of test.

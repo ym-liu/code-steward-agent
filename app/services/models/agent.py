@@ -1,0 +1,19 @@
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+
+from app.services.models.scan import ScanRun
+
+
+class AgentState(StrEnum):
+    STOPPED = "stopped"
+    RUNNING = "running"
+    STOPPING = "stopping"
+
+
+@dataclass(frozen=True, kw_only=True)
+class AgentStatus:
+    state: AgentState
+    last_scan: ScanRun | None
+    next_scan_at: datetime | None
+    error: str | None  # last scan error, None once a scan succeeds

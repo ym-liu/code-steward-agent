@@ -56,6 +56,6 @@ flowchart TB
 
 ## Ownership
 
-- **Service loop**: the only DB writer, and the only thing that scans. Runs at low CPU and disk priority.
+- **Service loop**: the only DB writer, and the only thing that scans. Runs at idle CPU and disk priority.
 - **Watcher thread**: drops ignored events and queues the rest. Never scans, never touches the DB.
 - **API thread**: reads the DB through services, sends scan requests, starts and stops the loop.

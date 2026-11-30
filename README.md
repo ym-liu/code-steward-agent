@@ -66,6 +66,7 @@ uv run uvicorn app.main:create_app --factory --reload
 Then open:
 
 - http://localhost:8000/system/health: checks the API is up
+- http://localhost:8000/system/status: is the agent running, and how did the last scan go
 - http://localhost:8000/docs: interactive docs to try every endpoint
 
 ## Test

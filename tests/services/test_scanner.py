@@ -1,5 +1,6 @@
 import hashlib
 import os
+from threading import Event
 
 import pytest
 
@@ -241,6 +242,41 @@ def test_changes_are_saved_in_batches(scanner, artifacts, watched, monkeypatch):
     assert len(artifacts.list_all()) == 5
 
 
+# Stopping
+
+
+def test_stop_before_start_interrupts_the_scan(scanner, artifacts, watched):
+    write(watched / "backup.py")
+    stop = Event()
+    stop.set()
+
+    run = scanner.run_full_scan(ScanTrigger.MANUAL, stop)
+
+    assert run.status == ScanStatus.INTERRUPTED
+    assert by_path(artifacts) == {}
+
+
+def test_stopped_scan_deletes_nothing(scanner, artifacts, watched, monkeypatch):
+    for name in ["a.py", "b.py", "c.py"]:
+        write(watched / name)
+    scan(scanner)
+    stop = Event()
+    walk = scanner._walk
+
+    def walk_then_stop(root, unreadable_folders):
+        for number, path in enumerate(walk(root, unreadable_folders)):
+            if number == 1:
+                stop.set()
+            yield path
+
+    monkeypatch.setattr(scanner, "_walk", walk_then_stop)
+    run = scanner.run_full_scan(ScanTrigger.MANUAL, stop)
+
+    assert run.status == ScanStatus.INTERRUPTED
+    assert run.deleted == 0
+    assert {artifact.status for artifact in artifacts.list_all()} == {ArtifactStatus.ACTIVE}
+
+
 # Scan runs
 
 
@@ -259,7 +295,7 @@ def test_scan_run_is_saved_as_completed(scanner, scan_runs, watched):
 def test_failed_scan_is_saved_as_failed(scanner, scan_runs, monkeypatch):
     saved = []
     monkeypatch.setattr(scan_runs, "save", saved.append)
-    monkeypatch.setattr(scanner, "_scan_root", lambda root, scan: 1 / 0)
+    monkeypatch.setattr(scanner, "_scan_root", lambda root, scan, stop: 1 / 0)
 
     with pytest.raises(ZeroDivisionError):
         scan(scanner)

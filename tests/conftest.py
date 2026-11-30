@@ -7,7 +7,8 @@ from app.main import create_app
 
 
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.main.lower_priority", lambda: None)
     watched = tmp_path / "watched"
     watched.mkdir()
     config = Config(watched_folders=[watched], database_path=tmp_path / "kamaji.sqlite3")
