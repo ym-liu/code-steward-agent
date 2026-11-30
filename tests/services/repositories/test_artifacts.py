@@ -5,8 +5,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.services.artifact_repository import ArtifactRepository
 from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
+from app.services.repositories.artifacts import ArtifactRepository
 
 NOW = datetime(2026, 11, 29, 14, 3, tzinfo=UTC)
 
@@ -75,3 +75,12 @@ def test_list_all_returns_saved_artifacts(repository):
     repository.save(first)
 
     assert repository.list_all() == [first, second]
+
+
+def test_list_in_root_skips_other_roots_and_statuses(repository):
+    wanted = make_artifact()
+    other_root = make_artifact(root=Path("/home/bo"))
+    deleted = make_artifact(relative_path=Path("old.py"), status=ArtifactStatus.DELETED)
+    repository.save_all([wanted, other_root, deleted])
+
+    assert repository.list_in_root(Path("/home/ana"), [ArtifactStatus.ACTIVE]) == [wanted]

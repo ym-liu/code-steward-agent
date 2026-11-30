@@ -49,8 +49,13 @@ def is_in_scope(
     watched_folders: list[Path],
     deny_paths: list[Path],
     ignore: list[str],
+    *,
+    is_folder: bool = False,
 ) -> bool:
-    """Should this path be scanned?"""
+    """Should this path be scanned?
+
+    - `is_folder` lets patterns like `node_modules/` match the folder itself.
+    """
     # Check: Inside a watched folder
     root = _find_parent(path, watched_folders)
     if root is None:
@@ -61,20 +66,21 @@ def is_in_scope(
     # Check: Not protected
     if _find_parent(path, PROTECTED_FOLDERS + deny_paths) is not None:
         return False
-    if _matches_patterns(relative_path, PROTECTED_PATTERNS):
+    if _matches_patterns(relative_path, PROTECTED_PATTERNS, is_folder):
         return False
 
     # Check: Not ignored
-    return not _matches_patterns(relative_path, TEMP_PATTERNS + ignore)
+    return not _matches_patterns(relative_path, TEMP_PATTERNS + ignore, is_folder)
 
 
 def _find_parent(path: Path, folders: list[Path]) -> Path | None:
     return next((folder for folder in folders if path.is_relative_to(folder)), None)
 
 
-def _matches_patterns(relative_path: Path, patterns: list[str]) -> bool:
+def _matches_patterns(relative_path: Path, patterns: list[str], is_folder: bool) -> bool:
     spec = _compile_patterns(tuple(patterns))
-    return spec.match_file(_normalize_case(relative_path.as_posix()))
+    text = relative_path.as_posix() + ("/" if is_folder else "")
+    return spec.match_file(_normalize_case(text))
 
 
 @cache

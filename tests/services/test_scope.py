@@ -9,8 +9,8 @@ from app.services.rules.scope import PROTECTED_FOLDERS, is_in_scope
 LOCAL_PROTECTED_FOLDERS = [folder for folder in PROTECTED_FOLDERS if folder.is_absolute()]
 
 
-def in_scope(path, watched_folders, deny_paths=(), ignore=(".git/",)):
-    return is_in_scope(path, list(watched_folders), list(deny_paths), list(ignore))
+def in_scope(path, watched_folders, deny_paths=(), ignore=(".git/",), is_folder=False):
+    return is_in_scope(path, list(watched_folders), list(deny_paths), list(ignore), is_folder=is_folder)
 
 
 # Check: Inside a watched folder
@@ -60,6 +60,14 @@ def test_ignored_name_above_the_watched_folder_does_not_count(tmp_path):
 
 def test_folder_pattern_keeps_a_file_with_that_name(tmp_path):
     assert in_scope(tmp_path / "tools" / "build", [tmp_path], ignore=["build/"])
+
+
+def test_folder_pattern_matches_the_folder_itself(tmp_path):
+    assert not in_scope(tmp_path / "tools" / "build", [tmp_path], ignore=["build/"], is_folder=True)
+
+
+def test_protected_pattern_matches_the_folder_itself(tmp_path):
+    assert not in_scope(tmp_path / "$RECYCLE.BIN", [tmp_path], is_folder=True)
 
 
 @pytest.mark.parametrize(

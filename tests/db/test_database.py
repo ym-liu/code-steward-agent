@@ -12,7 +12,7 @@ def test_creates_missing_folder_and_file(tmp_path):
 
 
 def test_creates_tables(engine):
-    assert inspect(engine).get_table_names() == ["artifacts"]
+    assert inspect(engine).get_table_names() == ["artifacts", "scan_runs"]
 
 
 def test_uses_wal_mode(engine):

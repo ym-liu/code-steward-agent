@@ -1,13 +1,13 @@
-from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.db.artifacts import get_artifact, list_artifacts, upsert_artifact
+from app.db.artifacts import get_artifact, list_artifacts, list_artifacts_in_root, upsert_artifact
 from app.db.rows import ArtifactRow
 from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
+from app.services.repositories.times import format_time, parse_time
 
 
 class ArtifactRepository:
@@ -17,8 +17,13 @@ class ArtifactRepository:
         self._engine = engine
 
     def save(self, artifact: Artifact) -> None:
+        self.save_all([artifact])
+
+    def save_all(self, artifacts: list[Artifact]) -> None:
+        """Save in one transaction: all or nothing."""
         with Session(self._engine) as session, session.begin():
-            upsert_artifact(session, _to_row(artifact))
+            for artifact in artifacts:
+                upsert_artifact(session, _to_row(artifact))
 
     def get(self, artifact_id: UUID) -> Artifact | None:
         with Session(self._engine) as session:
@@ -31,6 +36,11 @@ class ArtifactRepository:
         with Session(self._engine) as session:
             return [_to_artifact(row) for row in list_artifacts(session)]
 
+    def list_in_root(self, root: Path, statuses: list[ArtifactStatus]) -> list[Artifact]:
+        with Session(self._engine) as session:
+            rows = list_artifacts_in_root(session, str(root), [status.value for status in statuses])
+            return [_to_artifact(row) for row in rows]
+
 
 def _to_row(artifact: Artifact) -> ArtifactRow:
     return ArtifactRow(
@@ -38,14 +48,14 @@ def _to_row(artifact: Artifact) -> ArtifactRow:
         root=str(artifact.root),
         relative_path=str(artifact.relative_path),
         size=artifact.size,
-        modified_at=_format_time(artifact.modified_at),
+        modified_at=format_time(artifact.modified_at),
         hash=artifact.hash,
         error=artifact.error,
         kind=artifact.kind.value,
         classifier_version=artifact.classifier_version,
         status=artifact.status.value,
-        status_changed_at=_format_time(artifact.status_changed_at),
-        first_seen=_format_time(artifact.first_seen),
+        status_changed_at=format_time(artifact.status_changed_at),
+        first_seen=format_time(artifact.first_seen),
     )
 
 
@@ -55,19 +65,12 @@ def _to_artifact(row: ArtifactRow) -> Artifact:
         root=Path(row.root),
         relative_path=Path(row.relative_path),
         size=row.size,
-        modified_at=datetime.fromisoformat(row.modified_at),
+        modified_at=parse_time(row.modified_at),
         hash=row.hash,
         error=row.error,
         kind=ArtifactKind(row.kind),
         classifier_version=row.classifier_version,
         status=ArtifactStatus(row.status),
-        status_changed_at=datetime.fromisoformat(row.status_changed_at),
-        first_seen=datetime.fromisoformat(row.first_seen),
+        status_changed_at=parse_time(row.status_changed_at),
+        first_seen=parse_time(row.first_seen),
     )
-
-
-def _format_time(time: datetime) -> str:
-    """Format as UTC, so times sort correctly as text."""
-    if time.tzinfo is None:
-        raise ValueError(f"time must have a timezone, got {time}")
-    return time.astimezone(UTC).isoformat()

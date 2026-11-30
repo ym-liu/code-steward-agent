@@ -1,0 +1,268 @@
+import hashlib
+import os
+
+import pytest
+
+from app.services.models.artifact import ArtifactStatus
+from app.services.models.scan import ScanStatus, ScanTrigger
+from app.services.repositories.artifacts import ArtifactRepository
+from app.services.repositories.scan_runs import ScanRunRepository
+from app.services.scanner import Scanner
+
+
+@pytest.fixture
+def watched(tmp_path):
+    folder = tmp_path / "watched"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def artifacts(engine):
+    return ArtifactRepository(engine)
+
+
+@pytest.fixture
+def scan_runs(engine):
+    return ScanRunRepository(engine)
+
+
+@pytest.fixture
+def scanner(artifacts, scan_runs, watched):
+    return make_scanner(artifacts, scan_runs, watched)
+
+
+def make_scanner(artifacts, scan_runs, watched, ignore=(".git/",), max_file_size=1000):
+    return Scanner(
+        artifacts=artifacts,
+        scan_runs=scan_runs,
+        watched_folders=[watched],
+        deny_paths=[],
+        ignore=list(ignore),
+        max_file_size=max_file_size,
+    )
+
+
+def write(path, text="print('hi')"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def by_path(artifacts):
+    return {artifact.relative_path.as_posix(): artifact for artifact in artifacts.list_all()}
+
+
+def scan(scanner):
+    return scanner.run_full_scan(ScanTrigger.MANUAL)
+
+
+# New files
+
+
+def test_new_files_become_artifacts(scanner, artifacts, watched):
+    write(watched / "backup.py", "print('backup')")
+    write(watched / "tools" / "deploy.sh")
+
+    run = scan(scanner)
+
+    found = by_path(artifacts)
+    assert found.keys() == {"backup.py", "tools/deploy.sh"}
+    assert found["backup.py"].hash == hashlib.sha256(b"print('backup')").hexdigest()
+    assert found["backup.py"].status == ArtifactStatus.ACTIVE
+    assert run.created == 2
+
+
+def test_file_over_size_limit_is_tracked_without_hash(artifacts, scan_runs, watched):
+    write(watched / "big.bin", "x" * 2000)
+
+    scan(make_scanner(artifacts, scan_runs, watched, max_file_size=1000))
+
+    assert by_path(artifacts)["big.bin"].hash is None
+
+
+def test_ignored_folder_is_skipped(scanner, artifacts, watched):
+    write(watched / "backup.py")
+    write(watched / ".git" / "config")
+
+    scan(scanner)
+
+    assert by_path(artifacts).keys() == {"backup.py"}
+
+
+def test_symlink_is_skipped(scanner, artifacts, watched, tmp_path):
+    target = write(tmp_path / "outside.py")
+    try:
+        (watched / "link.py").symlink_to(target)
+    except OSError:
+        pytest.skip("creating symlinks needs extra rights on this OS")
+
+    scan(scanner)
+
+    assert by_path(artifacts) == {}
+
+
+# Known files
+
+
+def test_second_scan_without_changes_changes_nothing(scanner, artifacts, watched):
+    write(watched / "backup.py")
+    scan(scanner)
+    before = by_path(artifacts)
+
+    run = scan(scanner)
+
+    assert by_path(artifacts) == before
+    assert (run.created, run.modified, run.moved, run.deleted) == (0, 0, 0, 0)
+
+
+def test_modified_file_keeps_its_id(scanner, artifacts, watched):
+    path = write(watched / "backup.py", "v1")
+    scan(scanner)
+    original = by_path(artifacts)["backup.py"]
+
+    write(path, "version 2")
+    run = scan(scanner)
+
+    updated = by_path(artifacts)["backup.py"]
+    assert updated.id == original.id
+    assert updated.hash == hashlib.sha256(b"version 2").hexdigest()
+    assert run.modified == 1
+
+
+def test_touched_file_is_not_modified(scanner, artifacts, watched):
+    path = write(watched / "backup.py")
+    scan(scanner)
+    os.utime(path, (1_000_000_000, 1_000_000_000))
+
+    run = scan(scanner)
+
+    assert run.modified == 0
+    assert by_path(artifacts)["backup.py"].modified_at.year == 2001
+
+
+def test_renamed_file_keeps_its_id(scanner, artifacts, watched):
+    path = write(watched / "backup.py", "unique content")
+    scan(scanner)
+    original = by_path(artifacts)["backup.py"]
+
+    (watched / "tools").mkdir()
+    path.rename(watched / "tools" / "backup_v2.py")
+    run = scan(scanner)
+
+    found = by_path(artifacts)
+    assert found.keys() == {"tools/backup_v2.py"}
+    assert found["tools/backup_v2.py"].id == original.id
+    assert (run.moved, run.created, run.deleted) == (1, 0, 0)
+
+
+def test_copied_file_is_new(scanner, artifacts, watched):
+    write(watched / "backup.py", "same content")
+    scan(scanner)
+
+    write(watched / "backup_copy.py", "same content")
+    run = scan(scanner)
+
+    assert by_path(artifacts).keys() == {"backup.py", "backup_copy.py"}
+    assert (run.created, run.moved) == (1, 0)
+
+
+def test_deleted_file_is_marked_deleted(scanner, artifacts, watched):
+    path = write(watched / "backup.py")
+    scan(scanner)
+
+    path.unlink()
+    run = scan(scanner)
+
+    assert by_path(artifacts)["backup.py"].status == ArtifactStatus.DELETED
+    assert run.deleted == 1
+
+
+def test_newly_ignored_file_is_untracked(artifacts, scan_runs, watched):
+    write(watched / "build" / "out.py")
+    scan(make_scanner(artifacts, scan_runs, watched, ignore=[]))
+
+    scan(make_scanner(artifacts, scan_runs, watched, ignore=["build/"]))
+
+    assert by_path(artifacts)["build/out.py"].status == ArtifactStatus.UNTRACKED
+
+
+def test_unreadable_folder_keeps_its_artifacts(scanner, artifacts, watched, monkeypatch):
+    write(watched / "private" / "key.py")
+    scan(scanner)
+
+    def walk_with_error(root, unreadable_folders):
+        unreadable_folders.append(watched / "private")
+        return iter([])
+
+    monkeypatch.setattr(scanner, "_walk", walk_with_error)
+    run = scan(scanner)
+
+    assert by_path(artifacts)["private/key.py"].status == ArtifactStatus.ACTIVE
+    assert (run.deleted, run.skipped) == (0, 1)
+
+
+# Watched folder unavailable
+
+
+def test_unavailable_folder_marks_artifacts_missing(scanner, artifacts, watched):
+    write(watched / "backup.py")
+    scan(scanner)
+    watched.rename(watched.with_name("unplugged"))
+
+    scan(scanner)
+
+    assert by_path(artifacts)["backup.py"].status == ArtifactStatus.MISSING
+
+
+def test_folder_back_makes_artifacts_active_again(scanner, artifacts, watched):
+    write(watched / "backup.py")
+    scan(scanner)
+    unplugged = watched.rename(watched.with_name("unplugged"))
+    scan(scanner)
+
+    unplugged.rename(watched)
+    scan(scanner)
+
+    assert by_path(artifacts)["backup.py"].status == ArtifactStatus.ACTIVE
+
+
+def test_changes_are_saved_in_batches(scanner, artifacts, watched, monkeypatch):
+    for number in range(5):
+        write(watched / f"script_{number}.py", f"print({number})")
+    batch_sizes = []
+    save_all = artifacts.save_all
+    monkeypatch.setattr("app.services.scanner.SAVE_EVERY", 2)
+    monkeypatch.setattr(artifacts, "save_all", lambda batch: (batch_sizes.append(len(batch)), save_all(batch)))
+
+    scan(scanner)
+
+    assert batch_sizes == [2, 2, 1]
+    assert len(artifacts.list_all()) == 5
+
+
+# Scan runs
+
+
+def test_scan_run_is_saved_as_completed(scanner, scan_runs, watched):
+    write(watched / "backup.py")
+
+    run = scan(scanner)
+
+    saved = scan_runs.get(run.id)
+    assert saved == run
+    assert saved.status == ScanStatus.COMPLETED
+    assert saved.finished_at is not None
+    assert saved.created == 1
+
+
+def test_failed_scan_is_saved_as_failed(scanner, scan_runs, monkeypatch):
+    saved = []
+    monkeypatch.setattr(scan_runs, "save", saved.append)
+    monkeypatch.setattr(scanner, "_scan_root", lambda root, scan: 1 / 0)
+
+    with pytest.raises(ZeroDivisionError):
+        scan(scanner)
+
+    assert saved[-1].status == ScanStatus.FAILED
+    assert saved[-1].error == "division by zero"

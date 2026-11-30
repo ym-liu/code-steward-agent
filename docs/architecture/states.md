@@ -42,7 +42,7 @@ stateDiagram-v2
     Active --> Deleted: file deleted
     Active --> Untracked: ignored by config
     Untracked --> Active: included again, file found
-    Untracked --> Deleted: included again, file gone
+    Untracked --> Deleted: file gone
 ```
 
 | State     | Meaning                                          |

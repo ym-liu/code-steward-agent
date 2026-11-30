@@ -1,6 +1,6 @@
 from typing import Any, ClassVar
 
-from sqlalchemy import Text
+from sqlalchemy import Index, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
 
 
@@ -13,7 +13,7 @@ class ArtifactRow(Base):
 
     __tablename__ = "artifacts"
     # STRICT: SQLite rejects wrong types instead of storing them
-    __table_args__ = ({"sqlite_strict": True},)
+    __table_args__ = (Index("ix_artifacts_location", "root", "relative_path"), {"sqlite_strict": True})
 
     # Identity
     id: Mapped[str] = mapped_column(primary_key=True)  # UUID
@@ -36,3 +36,29 @@ class ArtifactRow(Base):
     status: Mapped[str]
     status_changed_at: Mapped[str]
     first_seen: Mapped[str]
+
+
+class ScanRunRow(Base):
+    """Plain SQLite types only. Services convert it to `ScanRun`."""
+
+    __tablename__ = "scan_runs"
+    __table_args__ = ({"sqlite_strict": True},)
+
+    # Identity
+    id: Mapped[str] = mapped_column(primary_key=True)  # UUID
+
+    # Run
+    trigger: Mapped[str]
+    started_at: Mapped[str]  # ISO 8601 in UTC
+    finished_at: Mapped[str | None]
+
+    # Result
+    status: Mapped[str]
+    error: Mapped[str | None]
+
+    # Counts
+    created: Mapped[int]
+    modified: Mapped[int]
+    moved: Mapped[int]
+    deleted: Mapped[int]
+    skipped: Mapped[int]

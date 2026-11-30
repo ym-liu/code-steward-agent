@@ -37,6 +37,7 @@ Tricky situations to check new code against. Fixes for some of them are in the [
 | Case                     | Watch out for                                                    |
 | ------------------------ | ---------------------------------------------------------------- |
 | Watched folder goes away | Unplugged drive or network share. Files are missing, not deleted |
+| Unreadable folder        | Permission denied. Its files must not look deleted               |
 | No file events           | Network and USB drives often send none. Changes go unnoticed     |
 
 ## Lifecycle

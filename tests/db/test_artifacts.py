@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.artifacts import get_artifact, list_artifacts, upsert_artifact
+from app.db.artifacts import get_artifact, list_artifacts, list_artifacts_in_root, upsert_artifact
 from app.db.rows import ArtifactRow
 
 
@@ -73,3 +73,13 @@ def test_list_is_sorted_by_location(engine):
 def test_list_is_empty_for_new_db(engine):
     with Session(engine) as session:
         assert list_artifacts(session) == []
+
+
+def test_list_in_root_filters_by_root_and_status(engine):
+    wanted = make_row(id="a")
+    other_root = make_row(id="b", root="/home/bo")
+    deleted = make_row(id="c", status="deleted")
+    upsert(engine, wanted, other_root, deleted)
+
+    with Session(engine) as session:
+        assert list_artifacts_in_root(session, "/home/ana", ["active"]) == [wanted]

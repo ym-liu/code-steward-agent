@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
 from uuid import UUID, uuid4
 
 
@@ -38,3 +39,13 @@ class ScanRun:
     moved: int = 0
     deleted: int = 0
     skipped: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class FoundFile:
+    """A file as a scan found it on disk."""
+
+    relative_path: Path
+    size: int
+    modified_at: datetime
+    hash: str | None  # None for files over the size limit
