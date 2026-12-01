@@ -17,7 +17,7 @@ _ABSOLUTE_USER_PATH = re.compile(r'(?i)(?:[A-Z]:\\Users\\[^\\\s]+(?:\\[^\s"\']*)
 
 
 def redact_text(value):
-     """Remove credentials and private path prefixes while keeping file names useful."""
+    """Remove credentials and private path prefixes while keeping file names useful."""
     value = _SECRET_VALUE.sub(r"\1<redacted>", str(value))
     def hide_user_path(match):
         basename = re.split(r"[\\/]", match.group(0).rstrip("\\/"))[-1]
