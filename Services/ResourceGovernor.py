@@ -1,6 +1,5 @@
 """Cooperative CPU admission and pacing; this module never controls other processes."""
 from contextlib import contextmanager
-import logging
 import math
 import os
 import sys
@@ -8,10 +7,6 @@ import threading
 import time
 
 from Services.ResourcePolicy import validate_policy
-
-
-logger = logging.getLogger("code-steward.resources")
-
 
 class ResourceCancelled(RuntimeError):
     """Leave a safe work boundary so shutdown can drain locks and journals."""
@@ -134,7 +129,6 @@ class ResourceGovernor:
     def _change_state(self, state):
         if state != self._state:
             self._transitions += 1
-            logger.info("Resource state %s -> %s (CPU %s%%).", self._state, state, self._cpu)
             self._state = state
 
     def _record_sample(self, cpu):

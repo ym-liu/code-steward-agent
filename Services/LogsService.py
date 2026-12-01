@@ -17,9 +17,12 @@ _ABSOLUTE_USER_PATH = re.compile(r'(?i)(?:[A-Z]:\\Users\\[^\\\s]+(?:\\[^\s"\']*)
 
 
 def redact_text(value):
-    """Remove common credential values and user-specific absolute paths from log text."""
+     """Remove credentials and private path prefixes while keeping file names useful."""
     value = _SECRET_VALUE.sub(r"\1<redacted>", str(value))
-    value = _ABSOLUTE_USER_PATH.sub("<user-path>", value)
+    def hide_user_path(match):
+        basename = re.split(r"[\\/]", match.group(0).rstrip("\\/"))[-1]
+        return "<user-path>" + ("/" + basename if basename else "")
+    value = _ABSOLUTE_USER_PATH.sub(hide_user_path, value)
     for path in sorted(_REDACTION_PATHS, key=len, reverse=True):
         value = re.sub(re.escape(path), "<approved-root>", value, flags=re.IGNORECASE if os.name == "nt" else 0)
     return value
