@@ -29,6 +29,9 @@ def apply_found(artifact: Artifact, found: FoundFile) -> bool:
     if (artifact.size, artifact.modified_at) != (found.size, found.modified_at):
         artifact.size = found.size
         artifact.modified_at = found.modified_at
+        changed = True
+
+    if artifact.hash != found.hash:
         artifact.hash = found.hash
         changed = True
 

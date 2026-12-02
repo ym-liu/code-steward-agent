@@ -20,7 +20,7 @@ flowchart TB
 
 ## Rules
 
-- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops them, builds the app.
+- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops them, builds the app. On `POST /config/reload` it re-reads the config and hands the agent new `Settings`.
 - **`core/config.py`**: only `main.py` uses it.
 - **`api/`**: routes call services. Never touches the DB or integrations.
 - **`services/`**: business logic only. Gets the DB, integrations and the settings it needs from `main.py`.
@@ -54,11 +54,13 @@ app/
 │   ├── errors.py        # turns service errors into HTTP responses
 │   ├── routes/
 │   │   ├── artifacts.py # /artifacts
+│   │   ├── config.py    # /config/reload
 │   │   ├── scans.py     # /scans
 │   │   ├── system.py    # /system/health, /system/status, /system/start, /system/stop
 │   │   └── logs.py      # /logs
 │   └── schemas/         # request and response models, one file per resource
 │       ├── artifacts.py # ArtifactResponse
+│       ├── config.py    # ConfigReloadResponse
 │       ├── scans.py     # scan requests, ScanRunResponse
 │       ├── system.py    # HealthResponse, StatusResponse
 │       └── logs.py      # log entries
@@ -66,7 +68,8 @@ app/
 │   ├── models/
 │   │   ├── agent.py     # AgentState, AgentStatus
 │   │   ├── artifact.py  # Artifact, its kinds and statuses
-│   │   └── scan.py      # ScanRun, its triggers and statuses, FoundFile
+│   │   ├── scan.py      # ScanRun, its triggers and statuses, FoundFile
+│   │   └── settings.py  # Settings: config values the services run with
 │   ├── agent.py         # the service loop
 │   ├── errors.py        # service errors, e.g. AgentStateError
 │   ├── repositories/
@@ -75,11 +78,13 @@ app/
 │   │   └── times.py     # time format shared by both
 │   ├── inbox.py         # batches changed paths and scan requests
 │   ├── scanner.py       # compares the disk with the DB, finds what changed
+│   ├── schedule.py      # when the next full scan is due
 │   └── rules/
 │       ├── scope.py     # should this path be scanned?
 │       ├── classify.py  # what kind of file is this?
 │       ├── lifecycle.py # artifact status changes, see states.md
-│       └── identity.py  # is this the same file as before?
+│       ├── identity.py  # is this the same file as before?
+│       └── settings.py  # what did a config reload change?
 ├── db/
 │   ├── database.py      # opens the SQLite file, creates the tables
 │   ├── rows.py          # row classes, one per table, e.g. ArtifactRow

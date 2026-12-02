@@ -1,8 +1,10 @@
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, Request
 
 from app.services.agent import Agent
+from app.services.models.settings import SettingsChanges
 from app.services.repositories.artifacts import ArtifactRepository
 
 
@@ -14,5 +16,10 @@ def _get_artifact_repository(request: Request) -> ArtifactRepository:
     return request.app.state.artifact_repository
 
 
+def _get_reload_config(request: Request) -> Callable[[], SettingsChanges]:
+    return request.app.state.reload_config
+
+
 AgentDep = Annotated[Agent, Depends(_get_agent)]
 ArtifactRepositoryDep = Annotated[ArtifactRepository, Depends(_get_artifact_repository)]
+ReloadConfigDep = Annotated[Callable[[], SettingsChanges], Depends(_get_reload_config)]

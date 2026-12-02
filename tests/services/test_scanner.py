@@ -1,12 +1,14 @@
 import hashlib
 import os
+from datetime import UTC, datetime, timedelta
 from threading import Event
 
 import pytest
 
 from app.integrations.filesystem import walk_files
 from app.services.models.artifact import ArtifactStatus
-from app.services.models.scan import ScanStatus, ScanTrigger
+from app.services.models.scan import ScanRun, ScanStatus, ScanTrigger
+from app.services.models.settings import Settings
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
@@ -28,13 +30,16 @@ def scanner(artifacts, scan_runs, watched):
 
 
 def make_scanner(artifacts, scan_runs, watched, ignore=(".git/",), max_file_size=1000):
-    return Scanner(
-        artifacts=artifacts,
-        scan_runs=scan_runs,
+    return Scanner(artifacts=artifacts, scan_runs=scan_runs, settings=make_settings(watched, ignore, max_file_size))
+
+
+def make_settings(watched, ignore=(".git/",), max_file_size=1000):
+    return Settings(
         watched_folders=[watched],
         deny_paths=[],
         ignore=list(ignore),
         max_file_size=max_file_size,
+        full_scan_interval=timedelta(days=30),
     )
 
 
@@ -74,6 +79,16 @@ def test_file_over_size_limit_is_tracked_without_hash(artifacts, scan_runs, watc
     scan(make_scanner(artifacts, scan_runs, watched, max_file_size=1000))
 
     assert by_path(artifacts)["big.bin"].hash is None
+
+
+def test_raised_size_limit_hashes_unchanged_big_files(scanner, artifacts, watched):
+    write(watched / "big.bin", "x" * 2000)
+    scan(scanner)
+
+    scanner.use_settings(make_settings(watched, max_file_size=5000))
+    scan(scanner)
+
+    assert by_path(artifacts)["big.bin"].hash is not None
 
 
 def test_ignored_folder_is_skipped(scanner, artifacts, watched):
@@ -295,6 +310,22 @@ def test_find_out_of_scope_names_bad_paths(scanner, watched, tmp_path):
     assert scanner.find_out_of_scope([watched / "backup.py", ignored, outside]) == [ignored, outside]
 
 
+# Untracking removed folders
+
+
+def test_untracked_folder_keeps_deleted_artifacts_deleted(scanner, artifacts, watched):
+    write(watched / "kept.py")
+    gone = write(watched / "gone.py")
+    scan(scanner)
+    gone.unlink()
+    scan(scanner)
+
+    scanner.untrack_folders([watched])
+
+    statuses = {path: artifact.status for path, artifact in by_path(artifacts).items()}
+    assert statuses == {"kept.py": ArtifactStatus.UNTRACKED, "gone.py": ArtifactStatus.DELETED}
+
+
 # Stopping
 
 
@@ -354,3 +385,12 @@ def test_failed_scan_is_saved_as_failed(scanner, scan_runs, monkeypatch):
 
     assert saved[-1].status == ScanStatus.FAILED
     assert saved[-1].error == "division by zero"
+
+
+def test_runs_cut_off_by_a_crash_become_interrupted(scanner, scan_runs):
+    leftover = ScanRun(trigger=ScanTrigger.STARTUP, started_at=datetime.now(UTC))
+    scan_runs.save(leftover)
+
+    scanner.interrupt_leftover_runs()
+
+    assert scan_runs.get(leftover.id).status == ScanStatus.INTERRUPTED

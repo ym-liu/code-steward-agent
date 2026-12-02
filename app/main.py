@@ -1,19 +1,21 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from app.api.errors import add_error_handlers
-from app.api.routes import artifacts, scans, system
+from app.api.routes import artifacts, config, scans, system
 from app.core.config import Config, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
 from app.services.agent import Agent
-from app.services.errors import AgentStateError
+from app.services.errors import AgentStateError, InvalidConfigError
 from app.services.inbox import Inbox
+from app.services.models.settings import Settings, SettingsChanges
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
@@ -21,18 +23,18 @@ from app.services.scanner import Scanner
 CONFIG_PATH = Path("config.yaml")
 
 
-def create_app(config: Config | None = None) -> FastAPI:
-    if config is None:
-        config = load_config(CONFIG_PATH)
+def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
+    startup_config = load_config(config_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         """Lower the priority, open the DB and start the agent at startup. Stop both at shutdown."""
         lower_priority()
-        engine = open_database(config.database_path)
+        engine = open_database(startup_config.database_path)
         app.state.artifact_repository = ArtifactRepository(engine)
-        agent = _build_agent(config, engine, app.state.artifact_repository)
+        agent = _build_agent(startup_config, engine, app.state.artifact_repository)
         app.state.agent = agent
+        app.state.reload_config = partial(_reload_config, config_path, startup_config, agent)
         agent.start()
         try:
             yield
@@ -45,24 +47,33 @@ def create_app(config: Config | None = None) -> FastAPI:
     app = FastAPI(title="Code Kamaji", lifespan=lifespan)
     add_error_handlers(app)
     app.include_router(artifacts.router)
+    app.include_router(config.router)
     app.include_router(scans.router)
     app.include_router(system.router)
     return app
 
 
 def _build_agent(config: Config, engine: Engine, artifacts: ArtifactRepository) -> Agent:
-    scan_runs = ScanRunRepository(engine)
-    scanner = Scanner(
-        artifacts=artifacts,
-        scan_runs=scan_runs,
+    settings = _to_settings(config)
+    scanner = Scanner(artifacts=artifacts, scan_runs=ScanRunRepository(engine), settings=settings)
+    return Agent(scanner=scanner, inbox=Inbox(), settings=settings)
+
+
+def _reload_config(path: Path, startup_config: Config, agent: Agent) -> SettingsChanges:
+    """Re-read config.yaml and hand the agent the new settings. The DB only changes on a restart."""
+    try:
+        new_config = load_config(path)
+    except (OSError, ValueError) as error:
+        raise InvalidConfigError(str(error)) from error
+    restart_required = ["database_path"] if new_config.database_path != startup_config.database_path else []
+    return agent.update_settings(_to_settings(new_config), restart_required=restart_required)
+
+
+def _to_settings(config: Config) -> Settings:
+    return Settings(
         watched_folders=config.watched_folders,
         deny_paths=config.deny_paths,
         ignore=config.ignore,
         max_file_size=config.max_file_size_mb * 1024 * 1024,
-    )
-    return Agent(
-        scanner=scanner,
-        scan_runs=scan_runs,
-        inbox=Inbox(),
         full_scan_interval=timedelta(days=config.full_scan_interval_days),
     )

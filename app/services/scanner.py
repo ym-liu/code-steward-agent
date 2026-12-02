@@ -3,9 +3,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 
-from app.integrations.filesystem import hash_file, is_gone, stat_file, walk_files
+from app.integrations.filesystem import FileStat, hash_file, is_gone, stat_file, walk_files
 from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactStatus
 from app.services.models.scan import FoundFile, ScanRun, ScanStatus, ScanTrigger
+from app.services.models.settings import Settings
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.rules.identity import is_modified, match_moves
@@ -35,22 +36,20 @@ class _Batch:
 class Scanner:
     """Walks watched folders, or paths inside them, compares with the DB and saves what changed."""
 
-    def __init__(
-        self,
-        *,
-        artifacts: ArtifactRepository,
-        scan_runs: ScanRunRepository,
-        watched_folders: list[Path],
-        deny_paths: list[Path],
-        ignore: list[str],
-        max_file_size: int,
-    ) -> None:
+    def __init__(self, *, artifacts: ArtifactRepository, scan_runs: ScanRunRepository, settings: Settings) -> None:
         self._artifacts = artifacts
         self._scan_runs = scan_runs
-        self._watched_folders = watched_folders
-        self._deny_paths = deny_paths
-        self._ignore = ignore
-        self._max_file_size = max_file_size
+        self._settings = settings
+
+    def use_settings(self, settings: Settings) -> None:
+        """Only between scans: a running scan would mix old and new settings."""
+        self._settings = settings
+
+    def interrupt_leftover_runs(self) -> None:
+        """Runs still marked running were cut off by a crash, since only one scan runs at a time."""
+        for scan in self._scan_runs.list_with_status(ScanStatus.RUNNING):
+            scan.status = ScanStatus.INTERRUPTED
+            self._scan_runs.save(scan)
 
     def run_scan(self, trigger: ScanTrigger, paths: list[Path] | None = None, stop: Event | None = None) -> ScanRun:
         """Scan `paths`, or every watched folder if `None`. Setting `stop` ends it early, as `interrupted`."""
@@ -73,13 +72,21 @@ class Scanner:
     def find_out_of_scope(self, paths: list[Path]) -> list[Path]:
         return [path for path in paths if not self._is_in_scope(path, path.is_dir())]
 
+    def untrack_folders(self, folders: list[Path]) -> None:
+        """Artifacts in folders that aren't watched anymore become untracked. Deleted ones stay deleted."""
+        for folder in folders:
+            artifacts = self._artifacts.list_in_root(folder, [ArtifactStatus.ACTIVE, ArtifactStatus.MISSING])
+            for artifact in artifacts:
+                set_status(artifact, ArtifactStatus.UNTRACKED)
+            self._artifacts.save_all(artifacts)
+
     def _group_by_root(self, paths: list[Path] | None) -> dict[Path, list[Path]]:
         """Which paths to walk in each watched folder. A full scan walks each whole folder."""
         if paths is None:
-            return {root: [root] for root in self._watched_folders}
+            return {root: [root] for root in self._settings.watched_folders}
 
         groups = {}
-        for root in self._watched_folders:
+        for root in self._settings.watched_folders:
             inside = [path for path in paths if path.is_relative_to(root)]
             if inside:
                 groups[root] = _drop_nested(inside)
@@ -196,20 +203,22 @@ class Scanner:
         """Stat the file, hash it if it's new or changed. `None` if it changed while hashing."""
         before = stat_file(path)
         relative_path = path.relative_to(root)
+        can_hash = before.size <= self._settings.max_file_size
 
-        # Unchanged, no need to hash again
-        if artifact is not None and (artifact.size, artifact.modified_at) == (before.size, before.modified_at):
+        # Unchanged, no need to hash again. Unless it had no hash and now fits under the size limit
+        if artifact is not None and _is_unchanged(artifact, before) and (artifact.hash is not None or not can_hash):
             return FoundFile(
                 relative_path=relative_path, size=before.size, modified_at=before.modified_at, hash=artifact.hash
             )
 
-        file_hash = hash_file(path) if before.size <= self._max_file_size else None
+        file_hash = hash_file(path) if can_hash else None
         if stat_file(path) != before:
             return None
         return FoundFile(relative_path=relative_path, size=before.size, modified_at=before.modified_at, hash=file_hash)
 
     def _is_in_scope(self, path: Path, is_folder: bool) -> bool:
-        return is_in_scope(path, self._watched_folders, self._deny_paths, self._ignore, is_folder=is_folder)
+        settings = self._settings
+        return is_in_scope(path, settings.watched_folders, settings.deny_paths, settings.ignore, is_folder=is_folder)
 
     def _save(self, artifacts: list[Artifact], scan: ScanRun) -> None:
         self._artifacts.save_all(artifacts)
@@ -236,3 +245,7 @@ def _drop_nested(paths: list[Path]) -> list[Path]:
 
 def _is_under_any(path: Path, folders: list[Path]) -> bool:
     return any(path.is_relative_to(folder) for folder in folders)
+
+
+def _is_unchanged(artifact: Artifact, stat: FileStat) -> bool:
+    return (artifact.size, artifact.modified_at) == (stat.size, stat.modified_at)

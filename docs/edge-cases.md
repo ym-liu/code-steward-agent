@@ -4,10 +4,11 @@ Tricky situations to check new code against. Fixes for some of them are in the [
 
 ## Identity
 
-| Case          | Watch out for                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------------- |
-| Rename / move | Shows up as one file deleted and another created. Must keep the artifact's ID                       |
-| Atomic save   | Editors write a temp file, then rename it over the original. Must count as a modify, not a new file |
+| Case           | Watch out for                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| Rename / move  | Shows up as one file deleted and another created. Must keep the artifact's ID                       |
+| Atomic save    | Editors write a temp file, then rename it over the original. Must count as a modify, not a new file |
+| Nested folders | A file in two watched folders would be tracked twice. The config rejects nested watched folders     |
 
 ## Safety
 
@@ -47,3 +48,5 @@ Tricky situations to check new code against. Fixes for some of them are in the [
 | Restart mid-scan  | A full scan can take weeks. A restart starts over                                               |
 | Shutdown mid-scan | Ctrl+C mid-scan must leave the DB consistent                                                    |
 | Config reload     | Watched folders change while running. Records under a removed one become untracked, not deleted |
+| Reload mid-scan   | The running scan uses the old settings. It's interrupted and redone                             |
+| New DB path       | Can't switch DBs while running. Applies after a restart, shown in `restart_required`            |

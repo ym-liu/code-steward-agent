@@ -13,6 +13,10 @@ class AgentStateError(Exception):
         self.actual = actual
 
 
+class InvalidConfigError(Exception):
+    """config.yaml is missing or invalid. Nothing was reloaded."""
+
+
 class OutOfScopeError(Exception):
     """Some requested paths are outside the watched folders, protected or ignored."""
 

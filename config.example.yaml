@@ -1,7 +1,7 @@
 # Copy this file to config.yaml and edit it. config.yaml is not committed.
 # Paths must be full paths, e.g. ~/scripts or C:/scripts.
 
-# Folders to scan. A missing folder (e.g. an unplugged drive) is allowed.
+# Folders to scan. A missing folder (e.g. an unplugged drive) is allowed. They can't be inside each other.
 watched_folders:
   - ~/scripts
 

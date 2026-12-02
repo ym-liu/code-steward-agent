@@ -12,7 +12,7 @@ flowchart TB
     subgraph apiThread["API thread (uvicorn)"]
         direction LR
         scanCommand["POST /scans"]
-        lifecycle["POST /system/start<br/>POST /system/stop"]
+        lifecycle["POST /system/start<br/>POST /system/stop<br/>POST /config/reload"]
         reads["GET /artifacts<br/>GET /system/status"]
     end
 
@@ -32,7 +32,7 @@ flowchart TB
     filter -- "changed paths" --> inbox
     scanCommand -- "scan request" --> inbox
     inbox --> take
-    lifecycle -- "starts, stops" --> loopThread
+    lifecycle -- "starts, stops, new settings" --> loopThread
     save --> db
     reads -. "read only" .-> db
 ```
@@ -43,7 +43,7 @@ flowchart TB
 - **First scan vs later**: same code. The first scan hashes every file, so it can take weeks. Later ones only hash files whose size or `modified_at` changed, but still walk everything: skipping the walk needs the OS change log, which needs admin.
 - **Watcher**: changed paths go to the inbox. It hands them over as a batch at N paths, after a few quiet seconds, or after a max wait, whichever comes first (all set in the config).
 - **API**: `POST /scans` puts a scan request in the inbox.
-- **New watched folder**: gets its own scan, since its existing files fire no events.
+- **Config reload**: a new watched folder gets its own scan, since its existing files fire no events. New `ignore` or `deny_paths` rules get a full scan. A running scan the change affects is interrupted and redone.
 
 ## Steps
 
@@ -58,4 +58,4 @@ flowchart TB
 
 - **Service loop**: the only DB writer, and the only thing that scans. Runs at idle CPU and disk priority.
 - **Watcher thread**: drops ignored events and queues the rest. Never scans, never touches the DB.
-- **API thread**: reads the DB through services, sends scan requests, starts and stops the loop.
+- **API thread**: reads the DB through services, sends scan requests and new settings, starts and stops the loop.

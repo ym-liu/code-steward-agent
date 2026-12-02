@@ -9,7 +9,7 @@ class ScanTrigger(StrEnum):
     STARTUP = "startup"
     SCHEDULED = "scheduled"
     MANUAL = "manual"
-    FOLDER_ADDED = "folder_added"
+    CONFIG_CHANGED = "config_changed"
 
 
 class ScanStatus(StrEnum):

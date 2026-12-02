@@ -18,3 +18,4 @@ class StatusResponse(BaseModel):
     last_scan: ScanRunResponse | None
     next_scan_at: datetime | None
     error: str | None
+    restart_required: list[str]

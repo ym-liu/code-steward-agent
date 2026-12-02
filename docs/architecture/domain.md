@@ -68,7 +68,7 @@ classDiagram
         startup
         scheduled
         manual
-        folder_added
+        config_changed
     }
 
     class ScanStatus {
@@ -120,7 +120,7 @@ classDiagram
   - **`startup`**: every time Code Kamaji starts.
   - **`scheduled`**: every `full_scan_interval_days`.
   - **`manual`**: `POST /scans`.
-  - **`folder_added`**: a watched folder was added in the config while Code Kamaji is running. Scans just that folder.
+  - **`config_changed`**: `POST /config/reload` added a watched folder (scans just that folder) or changed `ignore` or `deny_paths` (full scan).
 
 ## Rules
 

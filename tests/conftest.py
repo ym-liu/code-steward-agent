@@ -1,7 +1,7 @@
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
-from app.core.config import Config
 from app.db.database import open_database
 from app.main import create_app
 
@@ -14,10 +14,22 @@ def watched(tmp_path):
 
 
 @pytest.fixture
-def client(tmp_path, watched, monkeypatch):
+def write_config(tmp_path, watched):
+    """Writes config.yaml: the test defaults, changed by `settings`. Returns its path."""
+    path = tmp_path / "config.yaml"
+
+    def write(**settings):
+        defaults = {"watched_folders": [watched.as_posix()], "database_path": (tmp_path / "kamaji.sqlite3").as_posix()}
+        path.write_text(yaml.safe_dump(defaults | settings), encoding="utf-8")
+        return path
+
+    return write
+
+
+@pytest.fixture
+def client(write_config, monkeypatch):
     monkeypatch.setattr("app.main.lower_priority", lambda: None)
-    config = Config(watched_folders=[watched], database_path=tmp_path / "kamaji.sqlite3")
-    with TestClient(create_app(config)) as client:
+    with TestClient(create_app(write_config())) as client:
         yield client
 
 

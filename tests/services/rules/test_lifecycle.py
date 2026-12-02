@@ -54,6 +54,13 @@ def test_new_content_is_applied():
     assert (artifact.size, artifact.modified_at, artifact.hash) == (300, LATER, "cd34")
 
 
+def test_hash_is_filled_in_for_an_unchanged_file():
+    artifact = make_artifact(hash=None)
+
+    assert apply_found(artifact, make_found())
+    assert artifact.hash == "ab12"
+
+
 def test_found_again_becomes_active():
     artifact = make_artifact(status=ArtifactStatus.MISSING)
 

@@ -51,6 +51,8 @@ def test_home_is_expanded(tmp_path):
         "watched_folders: [scripts]\n",
         "watched_folders: [~/scripts]\ndatabase_path: kamaji.sqlite3\n",
         "watched_folders: [~/scripts]\nignore: ['foo\\']\n",
+        "watched_folders: [~/scripts, ~/scripts/tools]\n",
+        "watched_folders: [~/scripts, ~/scripts]\n",
     ],
     ids=[
         "no watched folders",
@@ -62,11 +64,24 @@ def test_home_is_expanded(tmp_path):
         "relative watched folder",
         "relative database path",
         "bad ignore pattern",
+        "nested watched folders",
+        "duplicate watched folders",
     ],
 )
 def test_invalid_config_is_rejected(tmp_path, text):
     with pytest.raises(ValidationError):
         load_config(write_config(tmp_path, text))
+
+
+def test_nested_watched_folders_are_named(tmp_path):
+    with pytest.raises(ValidationError, match="inside each other"):
+        load_config(write_config(tmp_path, "watched_folders: [~/scripts/tools, ~/scripts]\n"))
+
+
+def test_sibling_watched_folders_are_allowed(tmp_path):
+    config = load_config(write_config(tmp_path, "watched_folders: [~/scripts, ~/scripts-old]\n"))
+
+    assert len(config.watched_folders) == 2
 
 
 def test_missing_file_says_what_to_do(tmp_path):
