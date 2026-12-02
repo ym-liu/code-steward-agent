@@ -12,10 +12,11 @@ from app.api.routes import artifacts, config, scans, system
 from app.core.config import Config, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
+from app.integrations.watcher import FolderWatcher
 from app.services.agent import Agent
 from app.services.errors import AgentStateError, InvalidConfigError
 from app.services.inbox import Inbox
-from app.services.models.settings import Settings, SettingsChanges
+from app.services.models.settings import BatchLimits, Settings, SettingsChanges
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
@@ -56,7 +57,9 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
 def _build_agent(config: Config, engine: Engine, artifacts: ArtifactRepository) -> Agent:
     settings = _to_settings(config)
     scanner = Scanner(artifacts=artifacts, scan_runs=ScanRunRepository(engine), settings=settings)
-    return Agent(scanner=scanner, inbox=Inbox(), settings=settings)
+    inbox = Inbox(settings.watcher_batch)
+    watcher = FolderWatcher(keep=scanner.is_in_scope, on_change=inbox.add_changes)
+    return Agent(scanner=scanner, inbox=inbox, watcher=watcher, settings=settings)
 
 
 def _reload_config(path: Path, startup_config: Config, agent: Agent) -> SettingsChanges:
@@ -76,4 +79,9 @@ def _to_settings(config: Config) -> Settings:
         ignore=config.ignore,
         max_file_size=config.max_file_size_mb * 1024 * 1024,
         full_scan_interval=timedelta(days=config.full_scan_interval_days),
+        watcher_batch=BatchLimits(
+            max_paths=config.watcher_batch.max_paths,
+            quiet=timedelta(seconds=config.watcher_batch.quiet_seconds),
+            max_wait=timedelta(seconds=config.watcher_batch.max_wait_seconds),
+        ),
     )

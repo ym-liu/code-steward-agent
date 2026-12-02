@@ -1,8 +1,11 @@
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.main import create_app
 from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
 
 NOW = datetime(2026, 11, 29, 14, 3, tzinfo=UTC)
@@ -70,3 +73,22 @@ def test_pages_with_limit_and_offset(client, saved):
 @pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 1001}, {"offset": -1}, {"kind": "nope"}])
 def test_bad_query_is_rejected(client, params):
     assert client.get("/artifacts", params=params).status_code == 422
+
+
+def test_new_file_shows_up_through_the_watcher(write_config, watched, monkeypatch):
+    monkeypatch.setattr("app.main.lower_priority", lambda: None)
+    config = write_config(watcher_batch={"quiet_seconds": 0.05})
+    with TestClient(create_app(config)) as client:
+        wait_until(lambda: client.get("/system/status").json()["last_scan"] is not None)
+
+        (watched / "backup.py").write_text("print('hi')", encoding="utf-8")
+
+        wait_until(lambda: names(client.get("/artifacts")) == ["backup.py"])
+        assert client.get("/system/status").json()["last_scan"]["trigger"] == "startup"  # no other scan ran
+
+
+def wait_until(condition, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.05)

@@ -1,10 +1,18 @@
+import os
 from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.db.artifacts import count_artifacts, get_artifact, list_artifacts, list_artifacts_in_root, upsert_artifact
+from app.db.artifacts import (
+    count_artifacts,
+    get_artifact,
+    list_artifacts,
+    list_artifacts_in_root,
+    list_artifacts_under,
+    upsert_artifact,
+)
 from app.db.rows import ArtifactRow
 from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
 from app.services.repositories.times import format_time, parse_time
@@ -50,6 +58,19 @@ class ArtifactRepository:
     def list_in_root(self, root: Path, statuses: list[ArtifactStatus]) -> list[Artifact]:
         with Session(self._engine) as session:
             rows = list_artifacts_in_root(session, str(root), [status.value for status in statuses])
+            return [_to_artifact(row) for row in rows]
+
+    def list_under(self, root: Path, paths: list[Path], statuses: list[ArtifactStatus]) -> list[Artifact]:
+        """Artifacts at or under any of `paths`, which are inside `root`."""
+        if root in paths:
+            return self.list_in_root(root, statuses)
+
+        status_values = [status.value for status in statuses]
+        rows: list[ArtifactRow] = []
+        with Session(self._engine) as session:
+            for path in paths:
+                relative_path = str(path.relative_to(root))  # same format as _to_row
+                rows += list_artifacts_under(session, str(root), relative_path, relative_path + os.sep, status_values)
             return [_to_artifact(row) for row in rows]
 
 

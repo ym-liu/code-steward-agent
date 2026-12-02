@@ -20,7 +20,7 @@ flowchart TB
 
 ## Rules
 
-- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops them, builds the app. On `POST /config/reload` it re-reads the config and hands the agent new `Settings`.
+- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops the agent (which runs the watcher), builds the app. On `POST /config/reload` it re-reads the config and hands the agent new `Settings`.
 - **`core/config.py`**: only `main.py` uses it.
 - **`api/`**: routes call services. Never touches the DB or integrations.
 - **`services/`**: business logic only. Gets the DB, integrations and the settings it needs from `main.py`.
@@ -68,7 +68,7 @@ app/
 │   ├── models/
 │   │   ├── agent.py     # AgentState, AgentStatus
 │   │   ├── artifact.py  # Artifact, its kinds and statuses
-│   │   ├── scan.py      # ScanRun, its triggers and statuses, FoundFile
+│   │   ├── scan.py      # ScanRun, ScanCounts, its triggers and statuses, FoundFile
 │   │   └── settings.py  # Settings: config values the services run with
 │   ├── agent.py         # the service loop
 │   ├── errors.py        # service errors, e.g. AgentStateError
@@ -76,7 +76,8 @@ app/
 │   │   ├── artifacts.py # ArtifactRepository: saves and loads artifacts, converts rows
 │   │   ├── scan_runs.py # ScanRunRepository: same for scan runs
 │   │   └── times.py     # time format shared by both
-│   ├── inbox.py         # batches changed paths and scan requests
+│   ├── inbox.py         # scan requests and batches of changed paths
+│   ├── jobs.py          # picks what the loop runs next
 │   ├── scanner.py       # compares the disk with the DB, finds what changed
 │   ├── schedule.py      # when the next full scan is due
 │   └── rules/
@@ -92,7 +93,7 @@ app/
 │   └── scan_runs.py     # scan run queries: get, list, upsert
 └── integrations/
     ├── filesystem.py    # walks folders, stats and hashes files
-    ├── watcher/         # OS file events via watchdog
+    ├── watcher.py       # OS file events via watchdog
     ├── ai/              # later: AI providers
     └── git/             # later: versioning the organized library
 

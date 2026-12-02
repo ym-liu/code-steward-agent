@@ -8,7 +8,7 @@ import pytest
 from app.integrations.filesystem import walk_files
 from app.services.models.artifact import ArtifactStatus
 from app.services.models.scan import ScanRun, ScanStatus, ScanTrigger
-from app.services.models.settings import Settings
+from app.services.models.settings import BatchLimits, Settings
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
@@ -40,6 +40,7 @@ def make_settings(watched, ignore=(".git/",), max_file_size=1000):
         ignore=list(ignore),
         max_file_size=max_file_size,
         full_scan_interval=timedelta(days=30),
+        watcher_batch=BatchLimits(max_paths=100, quiet=timedelta(seconds=1), max_wait=timedelta(seconds=5)),
     )
 
 
@@ -308,6 +309,26 @@ def test_find_out_of_scope_names_bad_paths(scanner, watched, tmp_path):
     outside = tmp_path / "elsewhere.py"
 
     assert scanner.find_out_of_scope([watched / "backup.py", ignored, outside]) == [ignored, outside]
+
+
+# Watcher batches
+
+
+def test_watcher_batch_saves_changes_but_not_a_scan_run(scanner, artifacts, scan_runs, watched):
+    path = write(watched / "backup.py")
+
+    counts = scanner.check_changes([path])
+
+    assert by_path(artifacts).keys() == {"backup.py"}
+    assert counts.created == 1
+    assert scan_runs.list_with_status(ScanStatus.COMPLETED) == []
+
+
+def test_stopped_watcher_batch_returns_none(scanner, watched):
+    stop = Event()
+    stop.set()
+
+    assert scanner.check_changes([write(watched / "backup.py")], stop) is None
 
 
 # Untracking removed folders

@@ -1,4 +1,4 @@
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session
 
 from app.db.rows import ArtifactRow
@@ -41,6 +41,23 @@ def list_artifacts_in_root(session: Session, root: str, statuses: list[str]) -> 
         .order_by(ArtifactRow.relative_path)
     )
     return list(session.scalars(query))
+
+
+def list_artifacts_under(
+    session: Session, root: str, relative_path: str, folder_prefix: str, statuses: list[str]
+) -> list[ArtifactRow]:
+    """The artifact at `relative_path`, plus every artifact whose path starts with `folder_prefix`, e.g. `tools/`."""
+    # Two queries: with an OR, SQLite only uses the index for the root
+    at_path = ArtifactRow.relative_path == relative_path
+    # A range instead of LIKE, so SQLite can use the index: "tools/" <= path < "tools0"
+    after_prefix = folder_prefix[:-1] + chr(ord(folder_prefix[-1]) + 1)
+    under_path = and_(ArtifactRow.relative_path >= folder_prefix, ArtifactRow.relative_path < after_prefix)
+
+    rows = []
+    for condition in (at_path, under_path):
+        query = select(ArtifactRow).where(ArtifactRow.root == root, ArtifactRow.status.in_(statuses), condition)
+        rows += session.scalars(query.order_by(ArtifactRow.relative_path))
+    return rows
 
 
 def _filter(query: Select, statuses: list[str] | None, kind: str | None) -> Select:

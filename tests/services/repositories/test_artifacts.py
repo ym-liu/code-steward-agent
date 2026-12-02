@@ -9,11 +9,12 @@ from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
 from app.services.repositories.artifacts import ArtifactRepository
 
 NOW = datetime(2026, 11, 29, 14, 3, tzinfo=UTC)
+HOME = Path("/home/ana")
 
 
 def make_artifact(**changes):
     artifact = Artifact(
-        root=Path("/home/ana"),
+        root=HOME,
         relative_path=Path("tools") / "backup.py",
         size=120,
         modified_at=NOW,
@@ -84,3 +85,21 @@ def test_list_in_root_skips_other_roots_and_statuses(repository):
     repository.save_all([wanted, other_root, deleted])
 
     assert repository.list_in_root(Path("/home/ana"), [ArtifactStatus.ACTIVE]) == [wanted]
+
+
+def test_list_under_returns_the_path_and_whats_inside(repository):
+    file = make_artifact(relative_path=Path("deploy.sh"))
+    inside = make_artifact(relative_path=Path("tools") / "deep" / "backup.py")
+    same_prefix = make_artifact(relative_path=Path("tools2") / "backup.py")
+    repository.save_all([file, inside, same_prefix])
+
+    found = repository.list_under(HOME, [HOME / "deploy.sh", HOME / "tools"], [ArtifactStatus.ACTIVE])
+
+    assert {artifact.id for artifact in found} == {file.id, inside.id}
+
+
+def test_list_under_root_returns_the_whole_root(repository):
+    artifacts = [make_artifact(relative_path=Path("a.py")), make_artifact(relative_path=Path("b") / "c.py")]
+    repository.save_all(artifacts)
+
+    assert repository.list_under(HOME, [HOME], [ArtifactStatus.ACTIVE]) == artifacts

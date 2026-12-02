@@ -20,7 +20,20 @@ class ScanStatus(StrEnum):
 
 
 @dataclass(kw_only=True)
-class ScanRun:
+class ScanCounts:
+    """Files per change, counted by a scan or a watcher batch."""
+
+    created: int = 0
+    modified: int = 0
+    moved: int = 0
+    deleted: int = 0
+    skipped: int = 0
+
+
+@dataclass(kw_only=True)
+class ScanRun(ScanCounts):
+    """One full or requested scan, saved with its counts. Watcher batches only get `ScanCounts`."""
+
     # Identity
     id: UUID = field(default_factory=uuid4)
 
@@ -32,13 +45,6 @@ class ScanRun:
     # Result
     status: ScanStatus = ScanStatus.RUNNING
     error: str | None = None  # None if no error
-
-    # Counts (files per change)
-    created: int = 0
-    modified: int = 0
-    moved: int = 0
-    deleted: int = 0
-    skipped: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)

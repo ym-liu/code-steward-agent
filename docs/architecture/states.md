@@ -18,11 +18,11 @@ stateDiagram-v2
     Stopping --> Stopped: current step finished
 ```
 
-| State    | Watches files | Scans                      | Accepted commands |
-| -------- | ------------- | -------------------------- | ----------------- |
-| Stopped  | No            | No                         | start             |
-| Running  | Yes           | Yes                        | stop, scan        |
-| Stopping | No            | Finishing the current step | none              |
+| State    | Watches files               | Scans                      | Accepted commands |
+| -------- | --------------------------- | -------------------------- | ----------------- |
+| Stopped  | No                          | No                         | start             |
+| Running  | Yes                         | Yes                        | stop, scan        |
+| Stopping | Until the current step ends | Finishing the current step | none              |
 
 - **Stopping**: `start` is rejected until the current step finishes, so two loops never run at once.
 - **Ctrl+C**: the FastAPI shutdown handler calls `stop()` and waits.

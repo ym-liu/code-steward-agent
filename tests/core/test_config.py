@@ -27,6 +27,12 @@ def test_defaults_fill_missing_settings(tmp_path):
     assert ".git/" in config.ignore
 
 
+def test_batch_defaults_fill_missing_batch_settings(tmp_path):
+    config = load_config(write_config(tmp_path, "watched_folders: [~/scripts]\nwatcher_batch: {max_paths: 10}\n"))
+
+    assert (config.watcher_batch.max_paths, config.watcher_batch.quiet_seconds) == (10, 2)
+
+
 def test_missing_watched_folder_is_allowed(tmp_path):
     config = load_config(write_config(tmp_path, "watched_folders: [~/does/not/exist]\n"))
 
@@ -53,6 +59,8 @@ def test_home_is_expanded(tmp_path):
         "watched_folders: [~/scripts]\nignore: ['foo\\']\n",
         "watched_folders: [~/scripts, ~/scripts/tools]\n",
         "watched_folders: [~/scripts, ~/scripts]\n",
+        "watched_folders: [~/scripts]\nwatcher_batch: {quiet_seconds: 0}\n",
+        "watched_folders: [~/scripts]\nwatcher_batch: {max_path: 10}\n",
     ],
     ids=[
         "no watched folders",
@@ -66,6 +74,8 @@ def test_home_is_expanded(tmp_path):
         "bad ignore pattern",
         "nested watched folders",
         "duplicate watched folders",
+        "batch wait not positive",
+        "unknown batch key",
     ],
 )
 def test_invalid_config_is_rejected(tmp_path, text):

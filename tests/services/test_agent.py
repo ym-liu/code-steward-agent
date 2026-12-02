@@ -6,23 +6,46 @@ from pathlib import Path
 
 import pytest
 
+from app.integrations.watcher import FolderWatcher
 from app.services import schedule as schedule_module
 from app.services.agent import Agent
 from app.services.errors import AgentStateError, OutOfScopeError
 from app.services.inbox import Inbox
 from app.services.models.agent import AgentState
-from app.services.models.scan import ScanRun, ScanStatus, ScanTrigger
-from app.services.models.settings import Settings
+from app.services.models.scan import ScanCounts, ScanRun, ScanStatus, ScanTrigger
+from app.services.models.settings import BatchLimits, Settings
 from app.services.scanner import Scanner
 
 DAY = timedelta(days=1)
+BATCHED = "batched"  # FakeScanner's trigger for watcher batches, which have none
 HOME = Path("/home/ana")
 TOOLS = Path("/home/ana/tools")
+BATCH = BatchLimits(max_paths=100, quiet=timedelta(milliseconds=10), max_wait=timedelta(seconds=1))
 
 
 def make_settings(**changes):
-    settings = Settings(watched_folders=[HOME], deny_paths=[], ignore=[], max_file_size=1000, full_scan_interval=DAY)
+    settings = Settings(
+        watched_folders=[HOME],
+        deny_paths=[],
+        ignore=[],
+        max_file_size=1000,
+        full_scan_interval=DAY,
+        watcher_batch=BATCH,
+    )
     return replace(settings, **changes)
+
+
+class FakeWatcher(FolderWatcher):
+    """Records the watched folders. Empty once stopped."""
+
+    def __init__(self):
+        self.folders = []
+
+    def watch(self, folders):
+        self.folders = list(folders)
+
+    def stop(self):
+        self.folders = []
 
 
 class FakeScanner(Scanner):
@@ -34,7 +57,7 @@ class FakeScanner(Scanner):
         self.paths = []
         self.untracked = []
         self._fail_times = fail_times
-        self._block = block
+        self.block = block
         self._out_of_scope = out_of_scope
 
     def find_out_of_scope(self, paths):
@@ -55,18 +78,23 @@ class FakeScanner(Scanner):
         self.paths.append(paths)
         if len(self.triggers) <= self._fail_times:
             raise RuntimeError("disk on fire")
-        if self._block and stop is not None:
+        if self.block and stop is not None:
             stop.wait()
             return ScanRun(trigger=trigger, started_at=datetime.now(UTC), status=ScanStatus.INTERRUPTED)
         return ScanRun(trigger=trigger, started_at=datetime.now(UTC), status=ScanStatus.COMPLETED)
+
+    def check_changes(self, paths, stop=None):
+        scan = self.run_scan(BATCHED, paths, stop)
+        return None if scan.status == ScanStatus.INTERRUPTED else ScanCounts()
 
 
 @pytest.fixture
 def make_agent():
     agents = []
 
-    def make(scanner):
-        agent = Agent(scanner=scanner, inbox=Inbox(), settings=scanner.settings)
+    def make(scanner, *, inbox=None, watcher=None):
+        inbox = inbox or Inbox(BATCH)
+        agent = Agent(scanner=scanner, inbox=inbox, watcher=watcher or FakeWatcher(), settings=scanner.settings)
         agents.append(agent)
         return agent
 
@@ -321,3 +349,74 @@ def test_restart_required_shows_in_the_status(make_agent):
     agent.update_settings(make_settings(), restart_required=["database_path"])
 
     assert agent.status().restart_required == ["database_path"]
+
+
+# Watcher
+
+
+def test_watches_the_folders_while_running(make_agent):
+    watcher = FakeWatcher()
+    agent = make_agent(FakeScanner(), watcher=watcher)
+
+    agent.start()
+    wait_until(lambda: watcher.folders == [HOME])
+    agent.stop()
+    agent.join()
+
+    assert watcher.folders == []
+
+
+def test_reload_watches_the_new_folders(make_agent):
+    watcher = FakeWatcher()
+    scanner = FakeScanner()
+    agent = make_agent(scanner, watcher=watcher)
+    agent.start()
+    wait_until(lambda: agent.status().last_scan is not None)
+
+    agent.update_settings(make_settings(watched_folders=[TOOLS]), restart_required=[])
+
+    wait_until(lambda: watcher.folders == [TOOLS])
+
+
+def test_changes_run_as_a_watcher_batch(make_agent):
+    inbox = Inbox(BATCH)
+    scanner = FakeScanner()
+    agent = make_agent(scanner, inbox=inbox)
+    agent.start()
+    wait_until(lambda: agent.status().last_scan is not None)
+
+    inbox.add_changes([TOOLS])
+    wait_until(lambda: len(scanner.triggers) == 2)
+
+    assert (scanner.triggers[1], scanner.paths[1]) == (BATCHED, [TOOLS])
+    assert agent.status().last_scan.trigger == ScanTrigger.STARTUP  # batches aren't scan runs
+
+
+def test_full_scan_covers_waiting_changes(make_agent):
+    inbox = Inbox(BATCH)
+    scanner = FakeScanner()
+    agent = make_agent(scanner, inbox=inbox)
+    inbox.add_changes([TOOLS])
+
+    agent.start()
+    wait_until(lambda: agent.status().last_scan is not None)
+    time.sleep(10 * BATCH.quiet.total_seconds())
+
+    assert scanner.triggers == [ScanTrigger.STARTUP]
+
+
+def test_interrupted_batch_is_redone(make_agent):
+    inbox = Inbox(BATCH)
+    scanner = FakeScanner()
+    agent = make_agent(scanner, inbox=inbox)
+    agent.start()
+    wait_until(lambda: agent.status().last_scan is not None)
+    scanner.block = True
+    inbox.add_changes([TOOLS])
+    wait_until(lambda: len(scanner.triggers) == 2)
+
+    scanner.block = False
+    agent.update_settings(make_settings(max_file_size=2000), restart_required=[])
+    wait_until(lambda: len(scanner.triggers) == 3)
+
+    assert (scanner.triggers[2], scanner.paths[2]) == (BATCHED, [TOOLS])

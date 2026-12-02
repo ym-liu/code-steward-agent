@@ -1,37 +1,33 @@
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+import logging
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event, Lock, Thread
 
+from app.integrations.watcher import FolderWatcher
 from app.services.errors import AgentStateError, OutOfScopeError
 from app.services.inbox import Inbox
+from app.services.jobs import BatchJob, Job, JobQueue, ScanJob
 from app.services.models.agent import AgentState, AgentStatus
-from app.services.models.scan import ScanRequest, ScanRun, ScanStatus, ScanTrigger
+from app.services.models.scan import ScanCounts, ScanRequest, ScanRun, ScanStatus
 from app.services.models.settings import Settings, SettingsChanges
 from app.services.rules.settings import affects_scanning, affects_scope, compare_settings
 from app.services.scanner import Scanner
-from app.services.schedule import FullScanSchedule
 
-
-@dataclass(frozen=True)
-class _Job:
-    """A scan for the loop to run."""
-
-    trigger: ScanTrigger
-    paths: list[Path] | None  # None for a full scan
+logger = logging.getLogger(__name__)
 
 
 class Agent:
-    """The service loop: full scans on a schedule, requested scans, and new settings.
+    """The service loop: full scans on a schedule, requested scans, watcher batches, and new settings.
 
-    Runs in its own thread, the only one that writes to the DB.
+    Runs in its own thread, the only one that writes to the DB. Watches the folders while running.
     """
 
-    def __init__(self, *, scanner: Scanner, inbox: Inbox, settings: Settings) -> None:
+    def __init__(self, *, scanner: Scanner, inbox: Inbox, watcher: FolderWatcher, settings: Settings) -> None:
         self._scanner = scanner
         self._inbox = inbox
-        self._folders_to_scan: list[Path] = []  # added by new settings, only touched by the loop
-        self._schedule = FullScanSchedule()  # changed by the loop, read by status(): a stale read is harmless
+        self._watcher = watcher  # only touched by the loop
+        self._jobs = JobQueue(inbox)
 
         self._lock = Lock()  # guards everything below, read by the API thread
         self._state = AgentState.STOPPED
@@ -41,7 +37,7 @@ class Agent:
         self._settings = settings
         self._new_settings: Settings | None = None
         self._restart_required: list[str] = []
-        self._job: _Job | None = None  # running now
+        self._job: Job | None = None  # running now
         self._last_scan: ScanRun | None = None
         self._error: str | None = None
 
@@ -51,7 +47,7 @@ class Agent:
             self._require("start", AgentState.STOPPED)
             self._state = AgentState.RUNNING
             self._stop.clear()
-            self._schedule = FullScanSchedule()
+            self._jobs = JobQueue(self._inbox)  # a fresh schedule: the startup scan is due
             self._thread = Thread(target=self._run, name="agent", daemon=True)
             self._thread.start()
 
@@ -97,7 +93,7 @@ class Agent:
 
     def status(self) -> AgentStatus:
         with self._lock:
-            full_scan_running = self._job is not None and self._job.paths is None
+            full_scan_running = isinstance(self._job, ScanJob) and self._job.is_full_scan
             waiting = self._state == AgentState.RUNNING and not full_scan_running
             return AgentStatus(
                 state=self._state,
@@ -115,6 +111,7 @@ class Agent:
         try:
             self._loop()
         finally:
+            self._watcher.stop()
             with self._lock:
                 self._state = AgentState.STOPPED
 
@@ -124,11 +121,12 @@ class Agent:
         except Exception as error:  # noqa: BLE001 - keep the loop alive, the error goes into the status
             self._set_error(error)
 
+        self._watch()
         while not self._stop.is_set():
             self._apply_new_settings()
-            job = self._next_job()
+            job = self._jobs.next(self._settings.full_scan_interval)
             if job is None:
-                self._inbox.wait((self._next_full_scan_at() - datetime.now(UTC)).total_seconds())
+                self._inbox.wait(self._jobs.seconds_until_next(self._settings.full_scan_interval))
                 continue
             self._run_job(job)
 
@@ -145,62 +143,61 @@ class Agent:
 
         changes = compare_settings(old, new)
         self._scanner.use_settings(new)
+        self._inbox.use_limits(new.watcher_batch)
+        if changes.added_folders or changes.removed_folders:
+            self._watch()
         try:
             self._scanner.untrack_folders(changes.removed_folders)
         except Exception as error:  # noqa: BLE001 - keep the loop alive, the error goes into the status
             self._set_error(error)
         if affects_scope(changes):
-            self._schedule.config_changed()
-        self._folders_to_scan += changes.added_folders
+            self._jobs.config_changed()
+        self._jobs.add_folders(changes.added_folders)
 
-    def _next_job(self) -> _Job | None:
-        """Folders new settings added, then requests, then the full scan when it's due. `None` if nothing to do."""
-        full_scan_due = self._schedule.is_due(self._settings.full_scan_interval)
-        if full_scan_due:
-            self._folders_to_scan.clear()  # the full scan covers them
-        if self._folders_to_scan:
-            folders, self._folders_to_scan = self._folders_to_scan, []
-            return _Job(ScanTrigger.CONFIG_CHANGED, folders)
-
-        request = self._inbox.take()
-        if request is not None:
-            return _Job(ScanTrigger.MANUAL, request.paths)
-        if full_scan_due:
-            return _Job(self._schedule.trigger(), None)
-        return None
-
-    def _run_job(self, job: _Job) -> None:
+    def _run_job(self, job: Job) -> None:
         with self._lock:
             self._job = job
         try:
-            scan = self._scanner.run_scan(job.trigger, job.paths, self._interrupt)
+            match job:
+                case ScanJob():
+                    self._run_scan(job)
+                case BatchJob():
+                    self._run_batch(job)
         except Exception as error:  # noqa: BLE001 - keep the loop alive, the error goes into the status
-            # Scheduled full scans retry with growing pauses, the others only report the error
-            if job.paths is None and job.trigger != ScanTrigger.MANUAL:
-                self._schedule.failed()
+            self._jobs.failed(job)
             self._set_error(error)
-            return
         finally:
             with self._lock:
                 self._job = None
 
+    def _run_scan(self, job: ScanJob) -> None:
+        scan = self._scanner.run_scan(job.trigger, job.paths, self._interrupt)
         if scan.status == ScanStatus.INTERRUPTED:
             self._redo(job)
-        elif job.paths is None:
-            self._schedule.done()
+        else:
+            self._jobs.done(job)
+            if job.is_full_scan:
+                self._watch()  # watch folders that are back, e.g. a drive plugged in again
         self._set_last_scan(scan)
 
-    def _redo(self, job: _Job) -> None:
-        """Queue a scan new settings interrupted again. A scheduled full scan is still due, so it needs nothing."""
-        if self._stop.is_set():
+    def _run_batch(self, job: BatchJob) -> None:
+        started_at = datetime.now(UTC)
+        counts = self._scanner.check_changes(job.paths, self._interrupt)
+        if counts is None:
+            self._redo(job)
             return
-        if job.trigger == ScanTrigger.MANUAL:
-            self._inbox.add(job.paths)
-        elif job.paths is not None:
-            self._folders_to_scan += job.paths
+        _log_batch(counts, len(job.paths), datetime.now(UTC) - started_at)
+
+    def _redo(self, job: Job) -> None:
+        """New settings interrupted the job, so it runs again with them. Not when stopping."""
+        if not self._stop.is_set():
+            self._jobs.redo(job)
+
+    def _watch(self) -> None:
+        self._watcher.watch(self._settings.watched_folders)
 
     def _next_full_scan_at(self) -> datetime:
-        return self._schedule.due_at(self._settings.full_scan_interval)
+        return self._jobs.next_full_scan_at(self._settings.full_scan_interval)
 
     def _set_last_scan(self, scan: ScanRun) -> None:
         with self._lock:
@@ -210,3 +207,17 @@ class Agent:
     def _set_error(self, error: Exception) -> None:
         with self._lock:
             self._error = str(error)
+
+
+def _log_batch(counts: ScanCounts, paths: int, took: timedelta) -> None:
+    """Watcher batches get a log line instead of a saved scan run."""
+    logger.info(
+        "Watcher batch: %d paths in %.1fs, %d created, %d modified, %d moved, %d deleted, %d skipped",
+        paths,
+        took.total_seconds(),
+        counts.created,
+        counts.modified,
+        counts.moved,
+        counts.deleted,
+        counts.skipped,
+    )

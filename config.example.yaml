@@ -21,5 +21,12 @@ max_file_size_mb: 100
 # Days between full scans, on top of the one at startup.
 full_scan_interval_days: 30
 
+# Watcher changes are scanned in batches: once a batch has max_paths paths, after quiet_seconds
+# with no new changes, or max_wait_seconds after the first change, whichever comes first.
+watcher_batch:
+  max_paths: 1000
+  quiet_seconds: 2
+  max_wait_seconds: 30
+
 # Where artifacts are saved.
 database_path: ~/.code-kamaji/kamaji.sqlite3

@@ -2,13 +2,18 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
-from app.services.models.settings import Settings
+from app.services.models.settings import BatchLimits, Settings
 from app.services.rules.settings import affects_scanning, affects_scope, compare_settings
 
 HOME = Path("/home/ana")
 TOOLS = Path("/home/ana/tools")
 SETTINGS = Settings(
-    watched_folders=[HOME], deny_paths=[], ignore=[], max_file_size=1000, full_scan_interval=timedelta(days=1)
+    watched_folders=[HOME],
+    deny_paths=[],
+    ignore=[],
+    max_file_size=1000,
+    full_scan_interval=timedelta(days=1),
+    watcher_batch=BatchLimits(max_paths=100, quiet=timedelta(seconds=1), max_wait=timedelta(seconds=5)),
 )
 
 

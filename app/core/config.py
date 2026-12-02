@@ -31,6 +31,16 @@ FullPath = Annotated[Path, AfterValidator(_require_full_path)]
 IgnorePattern = Annotated[str, AfterValidator(_require_ignore_pattern)]
 
 
+class WatcherBatchConfig(BaseModel):
+    """Watcher changes are scanned in batches, once one of these is reached."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    max_paths: int = Field(default=1000, gt=0)
+    quiet_seconds: float = Field(default=2, gt=0)  # with no new changes
+    max_wait_seconds: float = Field(default=30, gt=0)  # after the first change
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -42,6 +52,7 @@ class Config(BaseModel):
 
     # When to scan
     full_scan_interval_days: int = Field(default=30, gt=0)
+    watcher_batch: WatcherBatchConfig = WatcherBatchConfig()
 
     # Where to save
     database_path: FullPath = Path.home() / ".code-kamaji" / "kamaji.sqlite3"

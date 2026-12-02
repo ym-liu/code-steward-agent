@@ -1,0 +1,99 @@
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from app.services.inbox import Inbox
+from app.services.models.scan import ScanTrigger
+from app.services.schedule import FullScanSchedule
+
+
+@dataclass(frozen=True)
+class ScanJob:
+    """A scan, saved as a scan run."""
+
+    trigger: ScanTrigger
+    paths: list[Path] | None  # None for a full scan
+
+    @property
+    def is_full_scan(self) -> bool:
+        return self.paths is None
+
+
+@dataclass(frozen=True)
+class BatchJob:
+    """Paths the watcher saw change. Only logged, not saved as a scan run."""
+
+    paths: list[Path]
+
+
+type Job = ScanJob | BatchJob
+
+
+class JobQueue:
+    """Decides what the loop runs next.
+
+    - **Order**: folders new settings added, scan requests, watcher batches, then the full scan when it's due.
+    - **Due full scan**: drops waiting folders and watcher changes, since it starts after they changed.
+    - Only the loop thread uses it. `next_full_scan_at` is also read by the status: a stale read is harmless.
+    """
+
+    def __init__(self, inbox: Inbox) -> None:
+        self._inbox = inbox
+        self._schedule = FullScanSchedule()
+        self._folders: list[Path] = []  # added by new settings
+
+    def next(self, interval: timedelta) -> Job | None:
+        """`None` if there's nothing to do yet."""
+        full_scan_due = self._schedule.is_due(interval)
+        if full_scan_due:
+            self._folders.clear()
+            self._inbox.drop_changes()
+        if self._folders:
+            folders, self._folders = self._folders, []
+            return ScanJob(ScanTrigger.CONFIG_CHANGED, folders)
+
+        request = self._inbox.take()
+        if request is not None:
+            return ScanJob(ScanTrigger.MANUAL, request.paths)
+        changes = self._inbox.take_changes()
+        if changes is not None:
+            return BatchJob(changes)
+        if full_scan_due:
+            return ScanJob(self._schedule.trigger(), None)
+        return None
+
+    def seconds_until_next(self, interval: timedelta) -> float:
+        """How long the loop can sleep, unless something new arrives."""
+        until_full_scan = (self.next_full_scan_at(interval) - datetime.now(UTC)).total_seconds()
+        until_changes = self._inbox.seconds_until_changes()
+        return until_full_scan if until_changes is None else min(until_full_scan, until_changes)
+
+    def next_full_scan_at(self, interval: timedelta) -> datetime:
+        return self._schedule.due_at(interval)
+
+    def add_folders(self, folders: list[Path]) -> None:
+        """Watched folders new settings added. Their files fire no events, so they need a scan."""
+        self._folders += folders
+
+    def config_changed(self) -> None:
+        """New settings changed what's in scope: only a full scan can catch that."""
+        self._schedule.config_changed()
+
+    def done(self, job: Job) -> None:
+        if isinstance(job, ScanJob) and job.is_full_scan:
+            self._schedule.done()
+
+    def failed(self, job: Job) -> None:
+        """Scheduled full scans retry with growing pauses, the others only report the error."""
+        if isinstance(job, ScanJob) and job.is_full_scan and job.trigger != ScanTrigger.MANUAL:
+            self._schedule.failed()
+
+    def redo(self, job: Job) -> None:
+        """Queue an interrupted job again. A scheduled full scan is still due, so it needs nothing."""
+        match job:
+            case BatchJob():
+                self._inbox.add_changes(job.paths)
+            case ScanJob(trigger=ScanTrigger.MANUAL):
+                self._inbox.add(job.paths)
+            case ScanJob(paths=list() as paths):
+                self._folders += paths
