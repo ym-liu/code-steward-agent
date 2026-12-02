@@ -20,7 +20,7 @@ Small things to come back to later.
 ## Decisions to keep
 
 - **AI**: ask the prof how much AI is expected, e.g. writing each script's purpose and usage.
-- **`/logs`**: add a `since` filter instead of a clear endpoint. Flag it in the status when the log file can't be written.
+- **`/logs`**: flag it in the status when the log file can't be written.
 
 ## Tooling
 

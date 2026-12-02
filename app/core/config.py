@@ -1,6 +1,6 @@
 from itertools import combinations
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import yaml
 from pathspec import GitIgnoreSpec
@@ -56,6 +56,10 @@ class Config(BaseModel):
 
     # Where to save
     database_path: FullPath = Path.home() / ".code-kamaji" / "kamaji.sqlite3"
+    log_path: FullPath = Path.home() / ".code-kamaji" / "kamaji.log"
+
+    # What to log
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
 def load_config(path: Path) -> Config:

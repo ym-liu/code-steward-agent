@@ -30,3 +30,9 @@ watcher_batch:
 
 # Where artifacts are saved.
 database_path: ~/.code-kamaji/kamaji.sqlite3
+
+# Where Code Kamaji writes its log (JSON Lines, rotated at 5 MB, 3 old files kept). Read it with GET /logs.
+log_path: ~/.code-kamaji/kamaji.log
+
+# DEBUG, INFO, WARNING or ERROR.
+log_level: INFO

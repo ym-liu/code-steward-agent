@@ -108,9 +108,11 @@ class Agent:
             raise AgentStateError(action, state, self._state)
 
     def _run(self) -> None:
+        logger.info("Agent started")
         try:
             self._loop()
         finally:
+            logger.info("Agent stopped")
             self._watcher.stop()
             with self._lock:
                 self._state = AgentState.STOPPED
@@ -172,6 +174,7 @@ class Agent:
 
     def _run_scan(self, job: ScanJob) -> None:
         scan = self._scanner.run_scan(job.trigger, job.paths, self._interrupt)
+        _log_scan(scan)
         if scan.status == ScanStatus.INTERRUPTED:
             self._redo(job)
         else:
@@ -208,6 +211,7 @@ class Agent:
             self._error = None
 
     def _set_error(self, error: Exception) -> None:
+        logger.error("Background job failed: %s", error, exc_info=error)
         with self._lock:
             self._error = str(error)
 
@@ -223,4 +227,19 @@ def _log_batch(counts: ScanCounts, paths: int, took: timedelta) -> None:
         counts.moved,
         counts.deleted,
         counts.skipped,
+    )
+
+
+def _log_scan(scan: ScanRun) -> None:
+    took = ((scan.finished_at or scan.started_at) - scan.started_at).total_seconds()
+    logger.info(
+        "Scan %s (%s) in %.1fs: %d created, %d modified, %d moved, %d deleted, %d skipped",
+        scan.status,
+        scan.trigger,
+        took,
+        scan.created,
+        scan.modified,
+        scan.moved,
+        scan.deleted,
+        scan.skipped,
     )

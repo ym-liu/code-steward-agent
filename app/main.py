@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
@@ -8,20 +9,25 @@ from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from app.api.errors import add_error_handlers
-from app.api.routes import artifacts, config, scans, system
+from app.api.routes import artifacts, config, logs, scans, system
 from app.core.config import Config, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
+from app.integrations.log_file import HideHomeFolder, open_log_file
 from app.integrations.watcher import FolderWatcher
 from app.services.agent import Agent
 from app.services.errors import AgentStateError, InvalidConfigError
 from app.services.inbox import Inbox
+from app.services.logs import LogReader
 from app.services.models.settings import BatchLimits, Settings, SettingsChanges
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
 
 CONFIG_PATH = Path("config.yaml")
+RESTART_SETTINGS = ["database_path", "log_path", "log_level"]  # only apply after a restart
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
@@ -29,10 +35,12 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        """Lower the priority, open the DB and start the agent at startup. Stop both at shutdown."""
+        """Start logging, lower the priority, open the DB and start the agent. Stop them all at shutdown."""
+        log_handlers = _start_logging(startup_config)
         lower_priority()
         engine = open_database(startup_config.database_path)
         app.state.artifact_repository = ArtifactRepository(engine)
+        app.state.log_reader = LogReader(startup_config.log_path)
         agent = _build_agent(startup_config, engine, app.state.artifact_repository)
         app.state.agent = agent
         app.state.reload_config = partial(_reload_config, config_path, startup_config, agent)
@@ -44,11 +52,13 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
                 agent.stop()
             agent.join()
             engine.dispose()
+            _stop_logging(log_handlers)
 
     app = FastAPI(title="Code Kamaji", lifespan=lifespan)
     add_error_handlers(app)
     app.include_router(artifacts.router)
     app.include_router(config.router)
+    app.include_router(logs.router)
     app.include_router(scans.router)
     app.include_router(system.router)
     return app
@@ -68,8 +78,10 @@ def _reload_config(path: Path, startup_config: Config, agent: Agent) -> Settings
         new_config = load_config(path)
     except (OSError, ValueError) as error:
         raise InvalidConfigError(str(error)) from error
-    restart_required = ["database_path"] if new_config.database_path != startup_config.database_path else []
-    return agent.update_settings(_to_settings(new_config), restart_required=restart_required)
+    restart_required = [name for name in RESTART_SETTINGS if getattr(new_config, name) != getattr(startup_config, name)]
+    changes = agent.update_settings(_to_settings(new_config), restart_required=restart_required)
+    logger.info("Config reloaded, changed: %s", ", ".join(changes.changed + restart_required) or "nothing")
+    return changes
 
 
 def _to_settings(config: Config) -> Settings:
@@ -85,3 +97,24 @@ def _to_settings(config: Config) -> Settings:
             max_wait=timedelta(seconds=config.watcher_batch.max_wait_seconds),
         ),
     )
+
+
+def _start_logging(config: Config) -> list[logging.Handler]:
+    """Plain text on the console, JSON Lines in the log file. Only Code Kamaji's own loggers (`app.*`)."""
+    console = logging.StreamHandler()
+    console.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    handlers = [console, open_log_file(config.log_path)]
+
+    app_logger = logging.getLogger("app")
+    app_logger.setLevel(config.log_level)
+    app_logger.propagate = False  # uvicorn logs to the console on its own
+    for handler in handlers:
+        handler.addFilter(HideHomeFolder())
+        app_logger.addHandler(handler)
+    return handlers
+
+
+def _stop_logging(handlers: list[logging.Handler]) -> None:
+    for handler in handlers:
+        logging.getLogger("app").removeHandler(handler)
+        handler.close()

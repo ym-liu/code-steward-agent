@@ -68,6 +68,7 @@ Then open:
 - http://localhost:8000/system/health: checks the API is up
 - http://localhost:8000/system/status: is the agent running, and how did the last scan go
 - http://localhost:8000/artifacts: the files Code Kamaji tracks
+- http://localhost:8000/logs: what Code Kamaji did, newest first (also in `~/.code-kamaji/kamaji.log`)
 - http://localhost:8000/docs: interactive docs to try every endpoint
 
 ## Test

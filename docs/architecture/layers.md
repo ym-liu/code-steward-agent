@@ -68,6 +68,7 @@ app/
 │   ├── models/
 │   │   ├── agent.py     # AgentState, AgentStatus
 │   │   ├── artifact.py  # Artifact, its kinds and statuses
+│   │   ├── log.py       # LogEntry, LogLevel
 │   │   ├── scan.py      # ScanRun, ScanCounts, its triggers and statuses, FoundFile
 │   │   └── settings.py  # Settings: config values the services run with
 │   ├── agent.py         # the service loop
@@ -78,6 +79,7 @@ app/
 │   │   └── times.py     # time format shared by both
 │   ├── inbox.py         # scan requests and batches of changed paths
 │   ├── jobs.py          # picks what the loop runs next
+│   ├── logs.py          # reads the log file for GET /logs
 │   ├── scanner.py       # compares the disk with the DB, finds what changed
 │   ├── schedule.py      # when the next full scan is due
 │   └── rules/
@@ -93,6 +95,7 @@ app/
 │   └── scan_runs.py     # scan run queries: get, list, upsert
 └── integrations/
     ├── filesystem.py    # walks folders, stats and hashes files
+    ├── log_file.py      # JSON Lines log file: writes, rotates, reads
     ├── watcher.py       # OS file events via watchdog
     ├── ai/              # later: AI providers
     └── git/             # later: versioning the organized library
