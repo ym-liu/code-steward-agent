@@ -1,18 +1,18 @@
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 
-from app.integrations.filesystem import hash_file, stat_file, walk_files
-from app.services.models.artifact import Artifact, ArtifactStatus
+from app.integrations.filesystem import hash_file, is_gone, stat_file, walk_files
+from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactStatus
 from app.services.models.scan import FoundFile, ScanRun, ScanStatus, ScanTrigger
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.rules.identity import is_modified, match_moves
+from app.services.rules.lifecycle import apply_found, move, new_artifact, set_status
 from app.services.rules.scope import is_in_scope
 
 SAVE_EVERY = 500  # changed artifacts per save, so a long scan shows progress
-NOT_DELETED = [ArtifactStatus.ACTIVE, ArtifactStatus.MISSING, ArtifactStatus.UNTRACKED]
 
 
 class _Batch:
@@ -33,7 +33,7 @@ class _Batch:
 
 
 class Scanner:
-    """Full scans: walk every watched folder, compare with the DB, save what changed."""
+    """Walks watched folders, or paths inside them, compares with the DB and saves what changed."""
 
     def __init__(
         self,
@@ -52,15 +52,15 @@ class Scanner:
         self._ignore = ignore
         self._max_file_size = max_file_size
 
-    def run_full_scan(self, trigger: ScanTrigger, stop: Event | None = None) -> ScanRun:
-        """Scan every watched folder. Setting `stop` ends it early, as `interrupted`."""
+    def run_scan(self, trigger: ScanTrigger, paths: list[Path] | None = None, stop: Event | None = None) -> ScanRun:
+        """Scan `paths`, or every watched folder if `None`. Setting `stop` ends it early, as `interrupted`."""
         stop = stop or Event()
-        scan = ScanRun(trigger=trigger, started_at=_now())
+        scan = ScanRun(trigger=trigger, started_at=datetime.now(UTC))
         self._scan_runs.save(scan)
 
         try:
-            for root in self._watched_folders:
-                if not self._scan_root(root, scan, stop):
+            for root, targets in self._group_by_root(paths).items():
+                if not self._scan_root(root, targets, scan, stop):
                     self._finish(scan, ScanStatus.INTERRUPTED)
                     return scan
         except Exception as error:
@@ -70,9 +70,28 @@ class Scanner:
         self._finish(scan, ScanStatus.COMPLETED)
         return scan
 
-    def _scan_root(self, root: Path, scan: ScanRun, stop: Event) -> bool:
-        """`False` if stopped before the end."""
-        known = {artifact.relative_path: artifact for artifact in self._artifacts.list_in_root(root, NOT_DELETED)}
+    def find_out_of_scope(self, paths: list[Path]) -> list[Path]:
+        return [path for path in paths if not self._is_in_scope(path, path.is_dir())]
+
+    def _group_by_root(self, paths: list[Path] | None) -> dict[Path, list[Path]]:
+        """Which paths to walk in each watched folder. A full scan walks each whole folder."""
+        if paths is None:
+            return {root: [root] for root in self._watched_folders}
+
+        groups = {}
+        for root in self._watched_folders:
+            inside = [path for path in paths if path.is_relative_to(root)]
+            if inside:
+                groups[root] = _drop_nested(inside)
+        return groups
+
+    def _scan_root(self, root: Path, targets: list[Path], scan: ScanRun, stop: Event) -> bool:
+        """Scan `targets` inside `root`. Only artifacts under them can be judged. `False` if stopped."""
+        known = {
+            artifact.relative_path: artifact
+            for artifact in self._artifacts.list_in_root(root, NOT_DELETED)
+            if _is_under_any(root / artifact.relative_path, targets)
+        }
         batch = _Batch(lambda artifacts: self._save(artifacts, scan))
 
         if not root.is_dir():
@@ -80,9 +99,9 @@ class Scanner:
             batch.save()
             return True
 
-        possible_moves, unreadable_folders = self._walk_root(root, known, scan, batch, stop)
+        possible_moves, unreadable_folders = self._walk_root(root, targets, known, scan, batch, stop)
 
-        # Check: Stopped mid-walk. Files not walked yet must not look deleted
+        # Stopped mid-walk: files not walked yet must not look deleted
         if stop.is_set():
             batch.save()
             return False
@@ -92,14 +111,14 @@ class Scanner:
         return True
 
     def _walk_root(
-        self, root: Path, known: dict[Path, Artifact], scan: ScanRun, batch: _Batch, stop: Event
+        self, root: Path, targets: list[Path], known: dict[Path, Artifact], scan: ScanRun, batch: _Batch, stop: Event
     ) -> tuple[list[FoundFile], list[Path]]:
-        """Compare every file on disk with the DB. Found artifacts are removed from `known`."""
+        """Compare every file under `targets` with the DB. Found artifacts are removed from `known`."""
         known_hashes = {artifact.hash for artifact in known.values() if artifact.hash}
         possible_moves: list[FoundFile] = []
         unreadable_folders: list[Path] = []
 
-        for path in walk_files(root, self._is_in_scope, unreadable_folders.append):
+        for path in self._walk_targets(targets, unreadable_folders):
             if stop.is_set():
                 break
             artifact = known.pop(path.relative_to(root), None)
@@ -115,12 +134,14 @@ class Scanner:
             if found is None:
                 scan.skipped += 1  # changed while hashing, the next scan picks it up
             elif artifact is not None:
-                if _update(artifact, found, scan):
+                if is_modified(artifact, found):
+                    scan.modified += 1
+                if apply_found(artifact, found):
                     batch.add(artifact)
             elif found.hash in known_hashes:
                 possible_moves.append(found)  # can only be told apart from a copy once the walk is done
             else:
-                batch.add(_new_artifact(root, found))
+                batch.add(new_artifact(root, found))
                 scan.created += 1
 
         scan.skipped += len(unreadable_folders)
@@ -139,39 +160,44 @@ class Scanner:
         vanished: list[Artifact] = []
         for artifact in not_found:
             path = root / artifact.relative_path
-            if any(path.is_relative_to(folder) for folder in unreadable_folders):
+            if _is_under_any(path, unreadable_folders):
                 continue
-            if not path.exists():
+            if is_gone(path):
                 vanished.append(artifact)
             elif artifact.status != ArtifactStatus.UNTRACKED:
-                _set_status(artifact, ArtifactStatus.UNTRACKED)
+                set_status(artifact, ArtifactStatus.UNTRACKED)
                 batch.add(artifact)
 
         moves = match_moves(vanished, possible_moves)
         for artifact, found in moves:
-            _move(artifact, found)
+            move(artifact, found)
             batch.add(artifact)
             scan.moved += 1
 
         moved_paths = {found.relative_path for _, found in moves}
         for found in possible_moves:
             if found.relative_path not in moved_paths:
-                batch.add(_new_artifact(root, found))
+                batch.add(new_artifact(root, found))
                 scan.created += 1
 
         moved_ids = {artifact.id for artifact, _ in moves}
         for artifact in vanished:
             if artifact.id not in moved_ids:
-                _set_status(artifact, ArtifactStatus.DELETED)
+                set_status(artifact, ArtifactStatus.DELETED)
                 batch.add(artifact)
                 scan.deleted += 1
+
+    def _walk_targets(self, targets: list[Path], unreadable_folders: list[Path]) -> Iterator[Path]:
+        for target in targets:
+            if not is_gone(target):
+                yield from walk_files(target, self._is_in_scope, unreadable_folders.append)
 
     def _read_file(self, root: Path, path: Path, artifact: Artifact | None) -> FoundFile | None:
         """Stat the file, hash it if it's new or changed. `None` if it changed while hashing."""
         before = stat_file(path)
         relative_path = path.relative_to(root)
 
-        # Check: Unchanged, no need to hash again
+        # Unchanged, no need to hash again
         if artifact is not None and (artifact.size, artifact.modified_at) == (before.size, before.modified_at):
             return FoundFile(
                 relative_path=relative_path, size=before.size, modified_at=before.modified_at, hash=artifact.hash
@@ -192,66 +218,21 @@ class Scanner:
     def _finish(self, scan: ScanRun, status: ScanStatus, error: str | None = None) -> None:
         scan.status = status
         scan.error = error
-        scan.finished_at = _now()
+        scan.finished_at = datetime.now(UTC)
         self._scan_runs.save(scan)
-
-
-def _update(artifact: Artifact, found: FoundFile, scan: ScanRun) -> bool:
-    """Apply what the scan found to a known artifact. `True` if anything changed."""
-    changed = False
-
-    if artifact.status != ArtifactStatus.ACTIVE:
-        _set_status(artifact, ArtifactStatus.ACTIVE)
-        changed = True
-
-    if (artifact.size, artifact.modified_at) != (found.size, found.modified_at):
-        if is_modified(artifact, found):
-            scan.modified += 1
-        artifact.size = found.size
-        artifact.modified_at = found.modified_at
-        artifact.hash = found.hash
-        changed = True
-
-    if artifact.error is not None:
-        artifact.error = None
-        changed = True
-
-    return changed
 
 
 def _mark_missing(artifacts: Iterable[Artifact], batch: _Batch) -> None:
     for artifact in artifacts:
         if artifact.status == ArtifactStatus.ACTIVE:
-            _set_status(artifact, ArtifactStatus.MISSING)
+            set_status(artifact, ArtifactStatus.MISSING)
             batch.add(artifact)
 
 
-def _move(artifact: Artifact, found: FoundFile) -> None:
-    artifact.relative_path = found.relative_path
-    artifact.size = found.size
-    artifact.modified_at = found.modified_at
-    artifact.error = None
-    if artifact.status != ArtifactStatus.ACTIVE:
-        _set_status(artifact, ArtifactStatus.ACTIVE)
+def _drop_nested(paths: list[Path]) -> list[Path]:
+    """Keep only the outermost paths, so nothing is walked twice."""
+    return [path for path in paths if not any(path != other and path.is_relative_to(other) for other in paths)]
 
 
-def _new_artifact(root: Path, found: FoundFile) -> Artifact:
-    now = _now()
-    return Artifact(
-        root=root,
-        relative_path=found.relative_path,
-        size=found.size,
-        modified_at=found.modified_at,
-        hash=found.hash,
-        status_changed_at=now,
-        first_seen=now,
-    )
-
-
-def _set_status(artifact: Artifact, status: ArtifactStatus) -> None:
-    artifact.status = status
-    artifact.status_changed_at = _now()
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
+def _is_under_any(path: Path, folders: list[Path]) -> bool:
+    return any(path.is_relative_to(folder) for folder in folders)

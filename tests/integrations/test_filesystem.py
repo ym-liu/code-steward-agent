@@ -3,7 +3,7 @@ from datetime import UTC
 
 import pytest
 
-from app.integrations.filesystem import hash_file, stat_file, walk_files
+from app.integrations.filesystem import hash_file, is_gone, stat_file, walk_files
 
 
 def write(path, text="print('hi')"):
@@ -78,6 +78,32 @@ def test_walk_reports_unreadable_folders(tmp_path):
 
     assert files == set()
     assert unreadable == [missing]
+
+
+def test_walk_of_a_file_yields_just_that_file(tmp_path):
+    path = write(tmp_path / "backup.py")
+
+    assert list(walk_files(path, keep_all, [].append)) == [path]
+
+
+# is_gone
+
+
+def test_missing_path_is_gone(tmp_path):
+    assert is_gone(tmp_path / "deleted.py")
+
+
+def test_existing_path_is_not_gone(tmp_path):
+    assert not is_gone(write(tmp_path / "backup.py"))
+
+
+def test_unreadable_path_is_not_gone(tmp_path, monkeypatch):
+    def deny(self):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr("pathlib.Path.lstat", deny)
+
+    assert not is_gone(tmp_path / "private.py")
 
 
 # stat_file and hash_file

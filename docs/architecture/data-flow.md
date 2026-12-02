@@ -52,7 +52,7 @@ flowchart TB
 - **Check each file**: hash only if size or `modified_at` changed.
 - **Compare with DB**: sorts files into new, modified, moved and deleted. A batch only judges its own paths. A move is one path vanishing and another appearing with the same hash.
 - **Classify**: new and modified files, plus files classified by older rules (`classifier_version`).
-- **Save**: in chunks, so a long scan shows progress. Full scans get a scan run. Batches get a log line instead, e.g. paths checked, changes, duration.
+- **Save**: in chunks, so a long scan shows progress. Full and requested scans get a scan run. Watcher batches get a log line instead, e.g. paths checked, changes, duration.
 
 ## Ownership
 

@@ -23,6 +23,9 @@ class ArtifactStatus(StrEnum):
     DELETED = "deleted"
 
 
+NOT_DELETED = [ArtifactStatus.ACTIVE, ArtifactStatus.MISSING, ArtifactStatus.UNTRACKED]
+
+
 @dataclass(kw_only=True)
 class Artifact:
     # Identity

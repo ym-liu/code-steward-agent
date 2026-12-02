@@ -13,13 +13,6 @@ from app.services.scanner import Scanner
 
 
 @pytest.fixture
-def watched(tmp_path):
-    folder = tmp_path / "watched"
-    folder.mkdir()
-    return folder
-
-
-@pytest.fixture
 def artifacts(engine):
     return ArtifactRepository(engine)
 
@@ -56,7 +49,7 @@ def by_path(artifacts):
 
 
 def scan(scanner):
-    return scanner.run_full_scan(ScanTrigger.MANUAL)
+    return scanner.run_scan(ScanTrigger.MANUAL)
 
 
 # New files
@@ -231,6 +224,77 @@ def test_changes_are_saved_in_batches(scanner, artifacts, watched, monkeypatch):
     assert len(artifacts.list_all()) == 5
 
 
+# Path scans
+
+
+def scan_paths(scanner, *paths):
+    return scanner.run_scan(ScanTrigger.MANUAL, list(paths))
+
+
+def test_path_scan_only_judges_its_paths(scanner, artifacts, watched):
+    write(watched / "tools" / "deploy.sh")
+    other = write(watched / "other" / "notes.py")
+    scan(scanner)
+    other.unlink()
+
+    run = scan_paths(scanner, watched / "tools")
+
+    assert by_path(artifacts)["other/notes.py"].status == ArtifactStatus.ACTIVE
+    assert run.deleted == 0
+
+
+def test_path_scan_of_deleted_folder_deletes_what_was_inside(scanner, watched):
+    write(watched / "old" / "a.py")
+    write(watched / "old" / "b.py")
+    scan(scanner)
+    for path in (watched / "old").iterdir():
+        path.unlink()
+    (watched / "old").rmdir()
+
+    run = scan_paths(scanner, watched / "old")
+
+    assert run.deleted == 2
+
+
+def test_path_scan_of_new_file_creates_it(scanner, artifacts, watched):
+    path = write(watched / "backup.py")
+
+    run = scan_paths(scanner, path)
+
+    assert by_path(artifacts).keys() == {"backup.py"}
+    assert run.created == 1
+
+
+def test_move_between_scanned_paths_keeps_the_id(scanner, artifacts, watched):
+    old = write(watched / "old" / "backup.py", "unique content")
+    scan(scanner)
+    original = by_path(artifacts)["old/backup.py"]
+    (watched / "new").mkdir()
+    old.rename(watched / "new" / "backup.py")
+
+    run = scan_paths(scanner, watched / "old", watched / "new")
+
+    assert by_path(artifacts)["new/backup.py"].id == original.id
+    assert run.moved == 1
+
+
+def test_nested_paths_are_walked_once(scanner, artifacts, watched):
+    path = write(watched / "tools" / "deploy.sh")
+
+    run = scan_paths(scanner, watched / "tools", path)
+
+    assert run.created == 1
+    assert len(artifacts.list_all()) == 1
+
+
+def test_find_out_of_scope_names_bad_paths(scanner, watched, tmp_path):
+    ignored = watched / ".git"
+    ignored.mkdir()
+    outside = tmp_path / "elsewhere.py"
+
+    assert scanner.find_out_of_scope([watched / "backup.py", ignored, outside]) == [ignored, outside]
+
+
 # Stopping
 
 
@@ -239,7 +303,7 @@ def test_stop_before_start_interrupts_the_scan(scanner, artifacts, watched):
     stop = Event()
     stop.set()
 
-    run = scanner.run_full_scan(ScanTrigger.MANUAL, stop)
+    run = scanner.run_scan(ScanTrigger.MANUAL, stop=stop)
 
     assert run.status == ScanStatus.INTERRUPTED
     assert by_path(artifacts) == {}
@@ -258,7 +322,7 @@ def test_stopped_scan_deletes_nothing(scanner, artifacts, watched, monkeypatch):
             yield path
 
     monkeypatch.setattr("app.services.scanner.walk_files", walk_then_stop)
-    run = scanner.run_full_scan(ScanTrigger.MANUAL, stop)
+    run = scanner.run_scan(ScanTrigger.MANUAL, stop=stop)
 
     assert run.status == ScanStatus.INTERRUPTED
     assert run.deleted == 0
@@ -283,7 +347,7 @@ def test_scan_run_is_saved_as_completed(scanner, scan_runs, watched):
 def test_failed_scan_is_saved_as_failed(scanner, scan_runs, monkeypatch):
     saved = []
     monkeypatch.setattr(scan_runs, "save", saved.append)
-    monkeypatch.setattr(scanner, "_scan_root", lambda root, scan, stop: 1 / 0)
+    monkeypatch.setattr(scanner, "_scan_root", lambda *args: 1 / 0)
 
     with pytest.raises(ZeroDivisionError):
         scan(scanner)

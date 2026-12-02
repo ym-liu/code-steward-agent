@@ -96,7 +96,7 @@ classDiagram
 | WatchedRoot | Folder from `config.yaml`, and whether it's reachable                       |
 | Artifact    | One tracked file. Keeps its `id` through edits and renames                  |
 | Family      | Copies of the same script: one mainline (main version) + sidings (variants) |
-| ScanRun     | One full scan: trigger, outcome, timing, change counts                      |
+| ScanRun     | One full or requested scan: trigger, outcome, timing, change counts         |
 
 ## Fields
 
@@ -116,7 +116,7 @@ classDiagram
 - **`classifier_version`**: version of the rules that set `kind`. Better rules only redo older results.
 - **`status`**: see [states](states.md).
 - **`Artifact.error`**: the current problem reading the file, e.g. permission denied. `None` if there is none. Not a state.
-- **`ScanRun.trigger`**: why a full scan ran (`ScanTrigger`).
+- **`ScanRun.trigger`**: why a scan ran (`ScanTrigger`).
   - **`startup`**: every time Code Kamaji starts.
   - **`scheduled`**: every `full_scan_interval_days`.
   - **`manual`**: `POST /scans`.

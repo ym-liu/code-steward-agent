@@ -20,7 +20,7 @@ def test_start_while_running_is_a_conflict(client):
 
 def test_stop_then_start_again(client):
     stopped = client.post("/system/stop")
-    client.app.state.agent.wait()
+    client.app.state.agent.join()
     started = client.post("/system/start")
 
     assert stopped.status_code == 200

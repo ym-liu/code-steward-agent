@@ -18,16 +18,33 @@ def walk_files(
 ) -> Iterator[Path]:
     """Yield every file under `root` that `keep(path, is_folder)` accepts.
 
+    - `root` can also be a single file.
     - Folders `keep` rejects are skipped without going inside.
     - Links are never followed.
     - Folders that can't be read go to `on_unreadable`.
     """
+    if root.is_file():
+        if not _is_link(root) and keep(root, False):
+            yield root
+        return
+
     for folder, subfolders, files in root.walk(on_error=lambda error: on_unreadable(Path(error.filename))):
         subfolders[:] = [name for name in subfolders if not _is_link(folder / name) and keep(folder / name, True)]
         for name in files:
             path = folder / name
             if not _is_link(path) and keep(path, False):
                 yield path
+
+
+def is_gone(path: Path) -> bool:
+    """`True` only if the path doesn't exist. A path that can't be read, e.g. permission denied, isn't gone."""
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def stat_file(path: Path) -> FileStat:

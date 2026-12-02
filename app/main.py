@@ -1,16 +1,19 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
-from app.api.routes import system
+from app.api.errors import add_error_handlers
+from app.api.routes import artifacts, scans, system
 from app.core.config import Config, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
 from app.services.agent import Agent
+from app.services.errors import AgentStateError
+from app.services.inbox import Inbox
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
@@ -27,25 +30,30 @@ def create_app(config: Config | None = None) -> FastAPI:
         """Lower the priority, open the DB and start the agent at startup. Stop both at shutdown."""
         lower_priority()
         engine = open_database(config.database_path)
-        agent = _build_agent(config, engine)
+        app.state.artifact_repository = ArtifactRepository(engine)
+        agent = _build_agent(config, engine, app.state.artifact_repository)
         app.state.agent = agent
         agent.start()
         try:
             yield
         finally:
-            agent.stop()
-            agent.wait()
+            with suppress(AgentStateError):  # already stopped through the API
+                agent.stop()
+            agent.join()
             engine.dispose()
 
     app = FastAPI(title="Code Kamaji", lifespan=lifespan)
+    add_error_handlers(app)
+    app.include_router(artifacts.router)
+    app.include_router(scans.router)
     app.include_router(system.router)
     return app
 
 
-def _build_agent(config: Config, engine: Engine) -> Agent:
+def _build_agent(config: Config, engine: Engine, artifacts: ArtifactRepository) -> Agent:
     scan_runs = ScanRunRepository(engine)
     scanner = Scanner(
-        artifacts=ArtifactRepository(engine),
+        artifacts=artifacts,
         scan_runs=scan_runs,
         watched_folders=config.watched_folders,
         deny_paths=config.deny_paths,
@@ -55,5 +63,6 @@ def _build_agent(config: Config, engine: Engine) -> Agent:
     return Agent(
         scanner=scanner,
         scan_runs=scan_runs,
+        inbox=Inbox(),
         full_scan_interval=timedelta(days=config.full_scan_interval_days),
     )

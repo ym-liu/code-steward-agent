@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter
 
 from app.api.deps import AgentDep
 from app.api.schemas.system import HealthResponse, StatusResponse
@@ -8,7 +8,7 @@ router = APIRouter(prefix="/system", tags=["system"])
 
 
 @router.get("/health")
-def health() -> HealthResponse:
+def get_health() -> HealthResponse:
     return HealthResponse(status="ok")
 
 
@@ -18,16 +18,14 @@ def get_status(agent: AgentDep) -> StatusResponse:
 
 
 @router.post("/start", responses={409: {"description": "Not stopped"}})
-def start(agent: AgentDep) -> StatusResponse:
-    if not agent.start():
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Can only start when stopped, it's {agent.status().state}")
+def start_agent(agent: AgentDep) -> StatusResponse:
+    agent.start()
     return _to_response(agent.status())
 
 
 @router.post("/stop", responses={409: {"description": "Not running"}})
-def stop(agent: AgentDep) -> StatusResponse:
-    if not agent.stop():
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Can only stop when running, it's {agent.status().state}")
+def stop_agent(agent: AgentDep) -> StatusResponse:
+    agent.stop()
     return _to_response(agent.status())
 
 

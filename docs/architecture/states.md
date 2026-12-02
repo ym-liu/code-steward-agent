@@ -2,11 +2,11 @@
 
 What changes state, and when.
 
-| Machine  | Tracks                   | How many          | Saved           |
-| -------- | ------------------------ | ----------------- | --------------- |
-| Service  | Is the agent on?         | One               | No, memory only |
-| Artifact | What happened to a file? | One per file      | Yes             |
-| Scan     | How did a full scan end? | One per full scan | Yes             |
+| Machine  | Tracks                   | How many                       | Saved           |
+| -------- | ------------------------ | ------------------------------ | --------------- |
+| Service  | Is the agent on?         | One                            | No, memory only |
+| Artifact | What happened to a file? | One per file                   | Yes             |
+| Scan     | How did a scan end?      | One per full or requested scan | Yes             |
 
 ## Service
 
@@ -75,7 +75,7 @@ stateDiagram-v2
 | Failed      | Hit an error it can't work around, e.g. DB unwritable | Yes             |
 | Interrupted | Stopped from outside: stop, Ctrl+C, crash             | No              |
 
-- **Full scans only**: event batches get a log line instead, to keep thousands of rows out of the DB.
+- **Full and requested scans only**: watcher batches get a log line instead, to keep thousands of rows out of the DB.
 - **Created**: when the scan starts. Requested scans wait in the inbox until then.
 - **Failed**: set by the scan when it catches the error.
 - **Interrupted**: set on stop, or on the next startup for runs a crash left marked Running.

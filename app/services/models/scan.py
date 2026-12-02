@@ -49,3 +49,10 @@ class FoundFile:
     size: int
     modified_at: datetime
     hash: str | None  # None for files over the size limit
+
+
+@dataclass(frozen=True, kw_only=True)
+class ScanRequest:
+    """A scan asked for through the API, waiting in the inbox."""
+
+    paths: list[Path] | None = None  # None for a full scan

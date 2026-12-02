@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.db.artifacts import get_artifact, list_artifacts, list_artifacts_in_root, upsert_artifact
+from app.db.artifacts import count_artifacts, get_artifact, list_artifacts, list_artifacts_in_root, upsert_artifact
 from app.db.rows import ArtifactRow
 from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
 from app.services.repositories.times import format_time, parse_time
@@ -35,6 +35,17 @@ class ArtifactRepository:
     def list_all(self) -> list[Artifact]:
         with Session(self._engine) as session:
             return [_to_artifact(row) for row in list_artifacts(session)]
+
+    def list_page(
+        self, *, statuses: list[ArtifactStatus], kind: ArtifactKind | None, limit: int, offset: int
+    ) -> tuple[list[Artifact], int]:
+        """One page of matching artifacts, sorted by location, plus how many match in total."""
+        status_values = [status.value for status in statuses]
+        kind_value = kind.value if kind else None
+        with Session(self._engine) as session:
+            rows = list_artifacts(session, statuses=status_values, kind=kind_value, limit=limit, offset=offset)
+            total = count_artifacts(session, statuses=status_values, kind=kind_value)
+            return [_to_artifact(row) for row in rows], total
 
     def list_in_root(self, root: Path, statuses: list[ArtifactStatus]) -> list[Artifact]:
         with Session(self._engine) as session:

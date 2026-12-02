@@ -51,6 +51,7 @@ app/
 │   └── priority.py      # lowers CPU and disk priority at startup
 ├── api/
 │   ├── deps.py          # Depends functions that hand routes the services
+│   ├── errors.py        # turns service errors into HTTP responses
 │   ├── routes/
 │   │   ├── artifacts.py # /artifacts
 │   │   ├── scans.py     # /scans
@@ -67,6 +68,7 @@ app/
 │   │   ├── artifact.py  # Artifact, its kinds and statuses
 │   │   └── scan.py      # ScanRun, its triggers and statuses, FoundFile
 │   ├── agent.py         # the service loop
+│   ├── errors.py        # service errors, e.g. AgentStateError
 │   ├── repositories/
 │   │   ├── artifacts.py # ArtifactRepository: saves and loads artifacts, converts rows
 │   │   ├── scan_runs.py # ScanRunRepository: same for scan runs
@@ -76,12 +78,13 @@ app/
 │   └── rules/
 │       ├── scope.py     # should this path be scanned?
 │       ├── classify.py  # what kind of file is this?
+│       ├── lifecycle.py # artifact status changes, see states.md
 │       └── identity.py  # is this the same file as before?
 ├── db/
 │   ├── database.py      # opens the SQLite file, creates the tables
 │   ├── rows.py          # row classes, one per table, e.g. ArtifactRow
-│   ├── artifacts.py     # artifact queries: get, list, upsert
-│   └── scan_runs.py     # scan run queries: get, upsert
+│   ├── artifacts.py     # artifact queries: get, list, count, upsert
+│   └── scan_runs.py     # scan run queries: get, list, upsert
 └── integrations/
     ├── filesystem.py    # walks folders, stats and hashes files
     ├── watcher/         # OS file events via watchdog
@@ -97,7 +100,7 @@ tests/
 ```
 
 - **`api/routes/` and `api/schemas/`**: one file per resource in each, e.g. `routes/scans.py` and `schemas/scans.py`. Schemas are only the JSON shape.
-- **`services/rules/`**: pure functions, no I/O.
-- **`db/`**: one query file per table. Query functions use the standard verbs: `get_*` (one row by ID, `None` if missing), `list_*`, `create_*`, `update_*`, `upsert_*` (create or update), `delete_*`.
+- **`services/rules/`**: plain functions, no I/O (no disk, DB or network).
+- **`db/`**: one query file per table. Query functions use the standard verbs: `get_*` (one row by ID, `None` if missing), `list_*`, `count_*`, `create_*`, `update_*`, `upsert_*` (create or update), `delete_*`.
 - **`tests/`**: mirrors the layers, so each folder has one kind of test.
 - **File names**: can change. This is not a contract.

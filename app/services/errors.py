@@ -1,0 +1,21 @@
+from pathlib import Path
+
+from app.services.models.agent import AgentState
+
+
+class AgentStateError(Exception):
+    """The agent isn't in the state an action needs."""
+
+    def __init__(self, action: str, required: AgentState, actual: AgentState) -> None:
+        super().__init__(f"Can only {action} when {required}, it's {actual}")
+        self.action = action
+        self.required = required
+        self.actual = actual
+
+
+class OutOfScopeError(Exception):
+    """Some requested paths are outside the watched folders, protected or ignored."""
+
+    def __init__(self, paths: list[Path]) -> None:
+        super().__init__("Paths out of scope")
+        self.paths = paths
