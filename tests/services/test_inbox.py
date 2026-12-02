@@ -1,6 +1,7 @@
 from datetime import timedelta
 from pathlib import Path
 
+from app.services import inbox as inbox_module
 from app.services.inbox import Inbox
 from app.services.models.scan import ScanRequest
 from app.services.models.settings import BatchLimits
@@ -132,3 +133,13 @@ def test_new_limits_apply_to_waiting_changes():
     inbox.use_limits(BatchLimits(max_paths=1, quiet=LIMITS.quiet, max_wait=LIMITS.max_wait))
 
     assert inbox.take_changes() == [A]
+
+
+def test_too_many_changes_are_merged_into_their_folders(monkeypatch):
+    monkeypatch.setattr(inbox_module, "MAX_WAITING_CHANGES", 2)
+    inbox = make_inbox()
+
+    inbox.add_changes([A / "x.py", A / "y.py", B / "z.py"])
+
+    inbox.use_limits(BatchLimits(max_paths=1, quiet=LIMITS.quiet, max_wait=LIMITS.max_wait))
+    assert inbox.take_changes() == [A, B]

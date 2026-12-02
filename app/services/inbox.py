@@ -6,6 +6,8 @@ from threading import Event, Lock
 from app.services.models.scan import ScanRequest
 from app.services.models.settings import BatchLimits
 
+MAX_WAITING_CHANGES = 10_000  # more are merged into their folders, e.g. while a long full scan runs
+
 
 class Inbox:
     """What the loop should scan next, besides full scans. Wakes the loop when something arrives.
@@ -62,6 +64,8 @@ class Inbox:
                 self._first_change_at = now
             self._last_change_at = now
             self._changes.update(paths)
+            if len(self._changes) > MAX_WAITING_CHANGES:
+                self._changes = _merge_into_folders(self._changes)
             wake = is_first or len(self._changes) >= self._limits.max_paths
         if wake:
             self._wake.set()
@@ -110,3 +114,16 @@ class Inbox:
         quiet_end = self._last_change_at + self._limits.quiet.total_seconds()
         max_wait_end = self._first_change_at + self._limits.max_wait.total_seconds()
         return max(0, min(quiet_end, max_wait_end) - self._clock())
+
+
+def _merge_into_folders(paths: set[Path]) -> set[Path]:
+    """Swap paths for their folders, one level up at a time, until few enough are left.
+
+    Scanning a folder covers every path in it, so nothing is lost. Only the scan gets bigger.
+    """
+    while len(paths) > MAX_WAITING_CHANGES:
+        folders = {path.parent for path in paths}
+        if folders == paths:  # only drive roots left
+            break
+        paths = folders
+    return paths

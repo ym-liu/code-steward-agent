@@ -186,7 +186,10 @@ class Agent:
         if counts is None:
             self._redo(job)
             return
+        self._jobs.done(job)
         _log_batch(counts, len(job.paths), datetime.now(UTC) - started_at)
+        with self._lock:
+            self._error = None
 
     def _redo(self, job: Job) -> None:
         """New settings interrupted the job, so it runs again with them. Not when stopping."""

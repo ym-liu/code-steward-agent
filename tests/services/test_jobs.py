@@ -92,3 +92,24 @@ def test_redone_jobs_go_back_where_they_came_from():
     assert queue.next(DAY) == ScanJob(ScanTrigger.CONFIG_CHANGED, [TOOLS])
     assert inbox.take() is not None
     assert inbox.take_changes() == [NOTES]
+
+
+def test_failed_batch_is_retried_after_a_pause():
+    queue, inbox = make_queue()
+    inbox.add_changes([NOTES])
+    job = queue.next(DAY)
+
+    queue.failed(job)
+
+    assert queue.next(DAY) is None
+    assert queue.seconds_until_next(DAY) > 30
+    assert inbox.take_changes() == [NOTES]
+
+
+def test_working_batch_ends_the_pause():
+    queue, _ = make_queue()
+    queue.failed(BatchJob([NOTES]))
+
+    queue.done(BatchJob([TOOLS]))
+
+    assert queue.next(DAY) == BatchJob([NOTES])

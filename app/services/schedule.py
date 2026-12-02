@@ -6,23 +6,41 @@ FIRST_RETRY = timedelta(minutes=1)
 MAX_RETRY = timedelta(hours=1)
 
 
+class Backoff:
+    """Growing pauses before retrying something that failed: 1 minute, doubling up to 1 hour."""
+
+    def __init__(self) -> None:
+        self.retry_at: datetime | None = None  # None if nothing failed
+        self._pause = FIRST_RETRY
+
+    def is_waiting(self) -> bool:
+        return self.retry_at is not None and self.retry_at > datetime.now(UTC)
+
+    def failed(self) -> None:
+        self.retry_at = datetime.now(UTC) + self._pause
+        self._pause = min(self._pause * 2, MAX_RETRY)
+
+    def reset(self) -> None:
+        self.retry_at = None
+        self._pause = FIRST_RETRY
+
+
 class FullScanSchedule:
     """When the next full scan is due, and why.
 
     - Due right away at startup, and after a config change that only a full scan can catch.
     - Then every `interval` after the last full scan that worked.
-    - A failed one retries after 1 minute, doubling up to 1 hour.
+    - A failed one retries with a `Backoff`.
     """
 
     def __init__(self) -> None:
         self._last_done_at: datetime | None = None  # None: none worked yet, so the startup scan is due
         self._config_changed = False
-        self._retry_at: datetime | None = None
-        self._retry = FIRST_RETRY
+        self._backoff = Backoff()
 
     def due_at(self, interval: timedelta) -> datetime:
-        if self._retry_at is not None:
-            return self._retry_at
+        if self._backoff.retry_at is not None:
+            return self._backoff.retry_at
         if self._last_done_at is None or self._config_changed:
             return datetime.now(UTC)
         return self._last_done_at + interval
@@ -44,9 +62,7 @@ class FullScanSchedule:
         """A full scan worked, requested or not, so the next one is a full interval away."""
         self._last_done_at = datetime.now(UTC)
         self._config_changed = False
-        self._retry_at = None
-        self._retry = FIRST_RETRY
+        self._backoff.reset()
 
     def failed(self) -> None:
-        self._retry_at = datetime.now(UTC) + self._retry
-        self._retry = min(self._retry * 2, MAX_RETRY)
+        self._backoff.failed()

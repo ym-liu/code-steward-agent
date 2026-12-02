@@ -16,5 +16,5 @@ class AgentStatus:
     state: AgentState
     last_scan: ScanRun | None
     next_scan_at: datetime | None
-    error: str | None  # last scan error, None once a scan succeeds
+    error: str | None  # last scan or batch error, None once one succeeds
     restart_required: list[str]  # settings changed by a reload that only apply after a restart

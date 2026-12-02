@@ -303,6 +303,15 @@ def test_nested_paths_are_walked_once(scanner, artifacts, watched):
     assert len(artifacts.list_all()) == 1
 
 
+def test_path_above_the_watched_folder_scans_all_of_it(scanner, artifacts, watched):
+    write(watched / "tools" / "deploy.sh")
+
+    run = scan_paths(scanner, watched.parent)
+
+    assert by_path(artifacts).keys() == {"tools/deploy.sh"}
+    assert run.created == 1
+
+
 def test_find_out_of_scope_names_bad_paths(scanner, watched, tmp_path):
     ignored = watched / ".git"
     ignored.mkdir()

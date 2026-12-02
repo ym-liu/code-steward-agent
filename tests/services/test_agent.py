@@ -420,3 +420,14 @@ def test_interrupted_batch_is_redone(make_agent):
     wait_until(lambda: len(scanner.triggers) == 3)
 
     assert (scanner.triggers[2], scanner.paths[2]) == (BATCHED, [TOOLS])
+
+
+def test_working_batch_clears_the_error(make_agent):
+    inbox = Inbox(BATCH)
+    agent = make_agent(FakeScanner(fail_times=1), inbox=inbox)
+    agent.start()
+    wait_until(lambda: agent.status().error is not None)
+
+    inbox.add_changes([TOOLS])
+
+    wait_until(lambda: agent.status().error is None)

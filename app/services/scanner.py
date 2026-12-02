@@ -91,12 +91,18 @@ class Scanner:
             self._artifacts.save_all(artifacts)
 
     def _group_by_root(self, paths: list[Path] | None) -> dict[Path, list[Path]]:
-        """Which paths to walk in each watched folder. A full scan walks each whole folder."""
+        """Which paths to walk in each watched folder.
+
+        A full scan, or a path above a watched folder, walks the whole folder.
+        """
         if paths is None:
             return {root: [root] for root in self._settings.watched_folders}
 
         groups = {}
         for root in self._settings.watched_folders:
+            if any(root.is_relative_to(path) for path in paths):
+                groups[root] = [root]
+                continue
             inside = [path for path in paths if path.is_relative_to(root)]
             if inside:
                 groups[root] = _drop_nested(inside)
