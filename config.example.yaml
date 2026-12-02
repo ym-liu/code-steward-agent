@@ -36,3 +36,6 @@ log_path: ~/.code-kamaji/kamaji.log
 
 # DEBUG, INFO, WARNING or ERROR.
 log_level: INFO
+
+# Adds POST /events, which pretends files changed, to test the watcher's batches. Leave off otherwise.
+allow_fake_events: false

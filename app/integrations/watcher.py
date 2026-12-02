@@ -56,8 +56,8 @@ class FolderWatcher:
         self._observer: BaseObserver | None = None
         self._watches: dict[Path, _Watch] = {}
 
-    def watch(self, folders: list[Path]) -> None:
-        """Watch exactly `folders`. Folders that can't be watched, e.g. missing, are logged and skipped."""
+    def watch(self, folders: list[Path]) -> list[Path]:
+        """Watch exactly `folders`. Returns the ones watched now: missing or unreadable ones are logged and skipped."""
         if self._observer is None:
             self._observer = Observer()
             self._observer.start()
@@ -86,6 +86,7 @@ class FolderWatcher:
                 logger.warning("Can't watch %s: %s", folder, error)
                 continue
             self._watches[folder] = _Watch(observed, folder_id)
+        return [folder for folder in folders if folder in self._watches]
 
     def stop(self) -> None:
         """Stop watching every folder. `watch` starts again."""

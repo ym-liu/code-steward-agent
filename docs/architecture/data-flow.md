@@ -43,7 +43,7 @@ flowchart TB
 - **First scan vs later**: same code. The first scan hashes every file, so it can take weeks. Later ones only hash files whose size or `modified_at` changed, but still walk everything: skipping the walk needs the OS change log, which needs admin.
 - **Watcher**: changed paths go to the inbox. It hands them over as a batch at N paths, after a few quiet seconds, or after a max wait, whichever comes first (all set in `watcher_batch` in the config). When the OS drops events, the whole watched folder is batched. Over 10,000 waiting paths merge into their folders. A failed batch is retried with growing pauses.
 - **One job at a time**: batches and requests wait while a full scan runs. A full scan that's due drops the waiting batch, since it starts after those changes.
-- **API**: `POST /scans` puts a scan request in the inbox.
+- **API**: `POST /scans` puts a scan request in the inbox. `POST /events` (only with `allow_fake_events`) hands paths to the inbox as if the watcher saw them.
 - **Config reload**: a new watched folder gets its own scan, since its existing files fire no events. New `ignore` or `deny_paths` rules get a full scan. A running scan the change affects is interrupted and redone.
 
 ## Steps

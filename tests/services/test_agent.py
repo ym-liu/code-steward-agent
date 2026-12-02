@@ -15,11 +15,13 @@ from app.services.models.agent import AgentState
 from app.services.models.scan import ScanCounts, ScanRun, ScanStatus, ScanTrigger
 from app.services.models.settings import BatchLimits, Settings
 from app.services.scanner import Scanner
+from tests.waiting import wait_until
 
 DAY = timedelta(days=1)
 BATCHED = "batched"  # FakeScanner's trigger for watcher batches, which have none
 HOME = Path("/home/ana")
 TOOLS = Path("/home/ana/tools")
+MISSING = Path("/media/usb")
 BATCH = BatchLimits(max_paths=100, quiet=timedelta(milliseconds=10), max_wait=timedelta(seconds=1))
 
 
@@ -42,7 +44,8 @@ class FakeWatcher(FolderWatcher):
         self.folders = []
 
     def watch(self, folders):
-        self.folders = list(folders)
+        self.folders = [folder for folder in folders if folder != MISSING]
+        return self.folders
 
     def stop(self):
         self.folders = []
@@ -62,6 +65,9 @@ class FakeScanner(Scanner):
 
     def find_out_of_scope(self, paths):
         return [path for path in paths if path in self._out_of_scope]
+
+    def is_in_scope(self, path, is_folder):
+        return path not in self._out_of_scope
 
     def use_settings(self, settings):
         self.settings = settings
@@ -103,13 +109,6 @@ def make_agent():
         with suppress(AgentStateError):
             agent.stop()
         agent.join()
-
-
-def wait_until(condition, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while not condition():
-        assert time.monotonic() < deadline, "timed out"
-        time.sleep(0.01)
 
 
 # Start and stop
@@ -168,6 +167,7 @@ def test_can_start_again_after_stopping(make_agent):
     scanner = FakeScanner()
     agent = make_agent(scanner)
     agent.start()
+    wait_until(lambda: scanner.triggers)
     agent.stop()
     agent.join()
 
@@ -431,3 +431,28 @@ def test_working_batch_clears_the_error(make_agent):
     inbox.add_changes([TOOLS])
 
     wait_until(lambda: agent.status().error is None)
+
+
+def test_status_shows_watched_and_unwatched_folders(make_agent):
+    agent = make_agent(FakeScanner(settings=make_settings(watched_folders=[HOME, MISSING])))
+    agent.start()
+    wait_until(lambda: agent.status().watched_folders)
+
+    status = agent.status()
+
+    assert (status.watched_folders, status.unwatched_folders) == ([HOME], [MISSING])
+
+
+def test_reported_changes_skip_out_of_scope_paths(make_agent):
+    scanner = FakeScanner(out_of_scope=[MISSING])
+    agent = started(make_agent, scanner)
+
+    reported = agent.report_changes([TOOLS, MISSING])
+
+    assert (reported.accepted, reported.ignored) == ([TOOLS], [MISSING])
+    wait_until(lambda: (BATCHED, [TOOLS]) in zip(scanner.triggers, scanner.paths, strict=True))
+
+
+def test_reported_changes_need_a_running_agent(make_agent):
+    with pytest.raises(AgentStateError):
+        make_agent(FakeScanner()).report_changes([TOOLS])

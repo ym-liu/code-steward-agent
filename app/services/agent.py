@@ -9,7 +9,7 @@ from app.services.errors import AgentStateError, OutOfScopeError
 from app.services.inbox import Inbox
 from app.services.jobs import BatchJob, Job, JobQueue, ScanJob
 from app.services.models.agent import AgentState, AgentStatus
-from app.services.models.scan import ScanCounts, ScanRequest, ScanRun, ScanStatus
+from app.services.models.scan import ReportedChanges, ScanCounts, ScanRequest, ScanRun, ScanStatus
 from app.services.models.settings import Settings, SettingsChanges
 from app.services.rules.settings import affects_scanning, affects_scope, compare_settings
 from app.services.scanner import Scanner
@@ -38,6 +38,7 @@ class Agent:
         self._new_settings: Settings | None = None
         self._restart_required: list[str] = []
         self._job: Job | None = None  # running now
+        self._watched_folders: list[Path] = []
         self._last_scan: ScanRun | None = None
         self._error: str | None = None
 
@@ -72,6 +73,17 @@ class Agent:
             raise OutOfScopeError(outside)
         return self._inbox.add(paths)
 
+    def report_changes(self, paths: list[Path]) -> ReportedChanges:
+        """Hand `paths` to the inbox as if the watcher saw them change, e.g. to test batches.
+
+        Raises `AgentStateError` if it isn't running.
+        """
+        with self._lock:
+            self._require("report changes", AgentState.RUNNING)
+        accepted = [path for path in paths if self._scanner.is_in_scope(path, path.is_dir())]
+        self._inbox.add_changes(accepted)
+        return ReportedChanges(accepted=accepted, ignored=[path for path in paths if path not in accepted])
+
     def update_settings(self, settings: Settings, *, restart_required: list[str]) -> SettingsChanges:
         """Switch to new settings before the next scan. A running scan they affect is interrupted and redone.
 
@@ -94,13 +106,19 @@ class Agent:
     def status(self) -> AgentStatus:
         with self._lock:
             full_scan_running = isinstance(self._job, ScanJob) and self._job.is_full_scan
-            waiting = self._state == AgentState.RUNNING and not full_scan_running
+            running = self._state == AgentState.RUNNING
+            waiting = running and not full_scan_running
+            watched = list(self._watched_folders)
+            unwatched = [folder for folder in self._settings.watched_folders if folder not in watched]
             return AgentStatus(
                 state=self._state,
                 last_scan=replace(self._last_scan) if self._last_scan else None,
                 next_scan_at=self._next_full_scan_at() if waiting else None,
                 error=self._error,
                 restart_required=list(self._restart_required),
+                watched_folders=watched,
+                unwatched_folders=unwatched if running else [],
+                waiting_changes=self._inbox.count_changes(),
             )
 
     def _require(self, action: str, state: AgentState) -> None:
@@ -115,6 +133,7 @@ class Agent:
             logger.info("Agent stopped")
             self._watcher.stop()
             with self._lock:
+                self._watched_folders = []
                 self._state = AgentState.STOPPED
 
     def _loop(self) -> None:
@@ -200,7 +219,9 @@ class Agent:
             self._jobs.redo(job)
 
     def _watch(self) -> None:
-        self._watcher.watch(self._settings.watched_folders)
+        watched = self._watcher.watch(self._settings.watched_folders)
+        with self._lock:
+            self._watched_folders = watched
 
     def _next_full_scan_at(self) -> datetime:
         return self._jobs.next_full_scan_at(self._settings.full_scan_interval)

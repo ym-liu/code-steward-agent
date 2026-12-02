@@ -1,4 +1,3 @@
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -7,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
+from tests.waiting import wait_until
 
 NOW = datetime(2026, 11, 29, 14, 3, tzinfo=UTC)
 ROOT = Path("/home/ana")
@@ -85,10 +85,3 @@ def test_new_file_shows_up_through_the_watcher(write_config, watched, monkeypatc
 
         wait_until(lambda: names(client.get("/artifacts")) == ["backup.py"])
         assert client.get("/system/status").json()["last_scan"]["trigger"] == "startup"  # no other scan ran
-
-
-def wait_until(condition, timeout=5.0):
-    deadline = time.monotonic() + timeout
-    while not condition():
-        assert time.monotonic() < deadline, "timed out"
-        time.sleep(0.05)

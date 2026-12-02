@@ -5,6 +5,7 @@ import pytest
 from watchdog.events import EventsLostEvent, FileCreatedEvent
 
 from app.integrations.watcher import FolderWatcher, _Handler
+from tests.waiting import wait_until
 
 
 class Recorder:
@@ -26,13 +27,6 @@ class Recorder:
 
 def keep_all(path, is_folder):
     return True
-
-
-def wait_until(condition, timeout=5.0):
-    deadline = time.monotonic() + timeout
-    while not condition():
-        assert time.monotonic() < deadline, "timed out"
-        time.sleep(0.02)
 
 
 def settle():
@@ -108,7 +102,7 @@ def test_folder_no_longer_watched_is_not_reported(make_watcher, tmp_path):
 def test_missing_folder_is_skipped(make_watcher, tmp_path):
     watcher, recorder = make_watcher()
 
-    watcher.watch([tmp_path / "unplugged", tmp_path])
+    assert watcher.watch([tmp_path / "unplugged", tmp_path]) == [tmp_path]
     path = tmp_path / "backup.py"
     path.write_text("x", encoding="utf-8")
 

@@ -1,3 +1,6 @@
+from tests.waiting import wait_until
+
+
 def test_health_returns_ok(client):
     response = client.get("/system/health")
 
@@ -33,3 +36,9 @@ def test_stop_twice_is_a_conflict(client):
     client.post("/system/stop")
 
     assert client.post("/system/stop").status_code == 409
+
+
+def test_status_shows_the_watched_folder(client, watched):
+    wait_until(lambda: client.get("/system/status").json()["watched_folders"])
+
+    assert client.get("/system/status").json()["watched_folders"] == [str(watched)]

@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -19,3 +20,8 @@ class StatusResponse(BaseModel):
     next_scan_at: datetime | None
     error: str | None
     restart_required: list[str]
+
+    # Watcher, empty while stopped
+    watched_folders: list[Path]
+    unwatched_folders: list[Path]  # missing or unreadable: only full scans see their changes
+    waiting_changes: int

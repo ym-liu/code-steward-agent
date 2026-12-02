@@ -89,6 +89,10 @@ class Inbox:
         with self._lock:
             return self._seconds_until_ready()
 
+    def count_changes(self) -> int:
+        with self._lock:
+            return len(self._changes)
+
     def use_limits(self, limits: BatchLimits) -> None:
         with self._lock:
             self._limits = limits

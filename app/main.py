@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from app.api.errors import add_error_handlers
-from app.api.routes import artifacts, config, logs, scans, system
+from app.api.routes import artifacts, config, events, logs, scans, system
 from app.core.config import Config, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
@@ -25,7 +25,7 @@ from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
 
 CONFIG_PATH = Path("config.yaml")
-RESTART_SETTINGS = ["database_path", "log_path", "log_level"]  # only apply after a restart
+RESTART_SETTINGS = ["database_path", "log_path", "log_level", "allow_fake_events"]  # only apply after a restart
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,8 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
     add_error_handlers(app)
     app.include_router(artifacts.router)
     app.include_router(config.router)
+    if startup_config.allow_fake_events:
+        app.include_router(events.router)
     app.include_router(logs.router)
     app.include_router(scans.router)
     app.include_router(system.router)

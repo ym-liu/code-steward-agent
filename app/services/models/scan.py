@@ -58,6 +58,14 @@ class FoundFile:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ReportedChanges:
+    """Paths reported as changed by hand, as if the watcher saw them."""
+
+    accepted: list[Path]  # waiting for a batch
+    ignored: list[Path]  # out of scope, like the watcher's filter would drop them
+
+
+@dataclass(frozen=True, kw_only=True)
 class ScanRequest:
     """A scan asked for through the API, waiting in the inbox."""
 

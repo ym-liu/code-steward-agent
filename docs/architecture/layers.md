@@ -55,12 +55,15 @@ app/
 │   ├── routes/
 │   │   ├── artifacts.py # /artifacts
 │   │   ├── config.py    # /config/reload
+│   │   ├── events.py    # /events: fake file changes, for testing
 │   │   ├── scans.py     # /scans
 │   │   ├── system.py    # /system/health, /system/status, /system/start, /system/stop
 │   │   └── logs.py      # /logs
 │   └── schemas/         # request and response models, one file per resource
 │       ├── artifacts.py # ArtifactResponse
 │       ├── config.py    # ConfigReloadResponse
+│       ├── events.py    # fake file changes
+│       ├── paths.py     # FullPath, shared by requests
 │       ├── scans.py     # scan requests, ScanRunResponse
 │       ├── system.py    # HealthResponse, StatusResponse
 │       └── logs.py      # log entries

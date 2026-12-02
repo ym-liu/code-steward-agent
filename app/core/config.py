@@ -61,6 +61,9 @@ class Config(BaseModel):
     # What to log
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    # Testing
+    allow_fake_events: bool = False
+
 
 def load_config(path: Path) -> Config:
     if not path.exists():
