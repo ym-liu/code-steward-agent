@@ -15,7 +15,7 @@ def test_creates_missing_folder_and_file(tmp_path):
 
 
 def test_creates_tables(engine):
-    assert inspect(engine).get_table_names() == ["alembic_version", "artifacts", "scan_runs"]
+    assert inspect(engine).get_table_names() == ["alembic_version", "artifacts", "explanations", "scan_runs"]
 
 
 def test_migrations_match_the_row_classes(engine):
@@ -33,6 +33,7 @@ def test_db_from_before_migrations_is_upgraded(tmp_path):
         for column in ("language", "confidence", "reasons", "sensitive_reason", "name", "fingerprint"):
             connection.execute(text(f"ALTER TABLE artifacts DROP COLUMN {column}"))
         connection.execute(text("DROP TABLE alembic_version"))
+        connection.execute(text("DROP TABLE explanations"))
         connection.execute(
             text(
                 "INSERT INTO artifacts VALUES ('1', '/home/ana', 'tools/Backup.py', 1, 'x', NULL, NULL, 'script', 1,"

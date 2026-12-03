@@ -1,6 +1,7 @@
 from itertools import combinations
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 
 import yaml
 from pathspec import GitIgnoreSpec
@@ -27,6 +28,24 @@ def _require_ignore_pattern(pattern: str) -> str:
     return pattern
 
 
+def _require_local_url(url: str) -> str:
+    """Code never leaves this computer."""
+    parsed = urlparse(url)
+    if parsed.scheme != "http" or parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise ValueError(f"must be an http URL on this computer, e.g. http://127.0.0.1:11434, got {url}")
+    return url
+
+
+def _require_unique_topics(topics: list["TopicConfig"]) -> list["TopicConfig"]:
+    ids = [topic.id for topic in topics]
+    duplicates = {topic_id for topic_id in ids if ids.count(topic_id) > 1}
+    if duplicates:
+        raise ValueError(f"topic ids must be unique, got {', '.join(sorted(duplicates))} twice")
+    if "other" in ids:
+        raise ValueError('"other" is always added for files no topic fits, leave it out')
+    return topics
+
+
 FullPath = Annotated[Path, AfterValidator(_require_full_path)]
 IgnorePattern = Annotated[str, AfterValidator(_require_ignore_pattern)]
 
@@ -39,6 +58,63 @@ class WatcherBatchConfig(BaseModel):
     max_paths: int = Field(default=1000, gt=0)
     quiet_seconds: float = Field(default=2, gt=0)  # with no new changes
     max_wait_seconds: float = Field(default=30, gt=0)  # after the first change
+
+
+class TopicConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")  # the library folder, e.g. data-processing
+    description: str = Field(min_length=1)
+    hints: list[str] = []  # lowercase words in file names or code, used without AI
+
+
+class AIConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = False
+    url: Annotated[str, AfterValidator(_require_local_url)] = "http://127.0.0.1:11434"
+    model: str = "qwen3.5:4b-q4_K_M"
+    max_cpu_percent: int = Field(default=50, gt=0, le=100)
+    pause_on_battery: bool = True
+
+
+DEFAULT_TOPICS = [
+    TopicConfig(
+        id="machine-learning",
+        description="Training, testing or using machine learning models, and their datasets",
+        hints=["torch", "tensorflow", "keras", "sklearn", "model", "train", "epoch", "dataset"],
+    ),
+    TopicConfig(
+        id="data-processing",
+        description="Reading, cleaning, converting or reporting data, e.g. CSV, JSON, Excel, logs, SQL",
+        hints=["pandas", "csv", "json", "excel", "sql", "report", "log", "numpy"],
+    ),
+    TopicConfig(
+        id="web-and-network",
+        description="Web servers and apps, HTTP APIs, network clients, scraping",
+        hints=["flask", "django", "fastapi", "express", "http", "requests", "server", "socket", "url"],
+    ),
+    TopicConfig(
+        id="file-automation",
+        description="Everyday automation: renaming, copying, backing up or cleaning files, e-mails, schedules",
+        hints=["rename", "backup", "copy", "shutil", "cleanup", "email", "smtp", "schedule", "rsync"],
+    ),
+    TopicConfig(
+        id="setup-and-deployment",
+        description="Installing tools, setting up environments, building and deploying apps",
+        hints=["install", "setup", "deploy", "docker", "build", "pip", "npm", "venv"],
+    ),
+    TopicConfig(
+        id="developer-tools",
+        description="Tools for writing code: git hooks, linters, test helpers, code generators",
+        hints=["git", "hook", "lint", "pytest", "test", "coverage", "format"],
+    ),
+    TopicConfig(
+        id="exercises",
+        description="Coding exercises, algorithms, course assignments and small demos",
+        hints=["leetcode", "solution", "algorithm", "exercise", "assignment", "lab", "homework", "hello"],
+    ),
+]
 
 
 class Config(BaseModel):
@@ -57,6 +133,10 @@ class Config(BaseModel):
     # Where to save
     database_path: FullPath = Path.home() / ".code-kamaji" / "kamaji.sqlite3"
     log_path: FullPath = Path.home() / ".code-kamaji" / "kamaji.log"
+
+    # Organizing
+    topics: Annotated[list[TopicConfig], AfterValidator(_require_unique_topics)] = DEFAULT_TOPICS
+    ai: AIConfig = AIConfig()
 
     # What to log
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"

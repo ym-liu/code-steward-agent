@@ -74,3 +74,28 @@ class ScanRunRow(Base):
     moved: Mapped[int]
     deleted: Mapped[int]
     skipped: Mapped[int]
+
+
+class ExplanationRow(Base):
+    """Plain SQLite types only. Services convert it to `Explanation`."""
+
+    __tablename__ = "explanations"
+    __table_args__ = ({"sqlite_strict": True},)
+
+    # Identity: one per file content, model and prompt
+    hash: Mapped[str] = mapped_column(primary_key=True)
+    model: Mapped[str] = mapped_column(primary_key=True)
+    prompt_version: Mapped[str] = mapped_column(primary_key=True)
+
+    # Answer, all None if it failed
+    summary: Mapped[str | None]
+    usage: Mapped[str | None]
+    inputs: Mapped[str | None]  # JSON list of text
+    outputs: Mapped[str | None]  # JSON list of text
+    topic: Mapped[str | None]
+    evidence: Mapped[str | None]  # JSON list, e.g. '[{"line": 12, "claim": "reads the CSV"}]'
+    error: Mapped[str | None]
+
+    # Run
+    seconds: Mapped[float]
+    created_at: Mapped[str]  # ISO 8601 in UTC

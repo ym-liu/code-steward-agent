@@ -13,15 +13,19 @@ from app.api.routes import artifacts, config, events, logs, scans, system
 from app.core.config import Config, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
+from app.integrations.ai.ollama import OllamaClient
 from app.integrations.log_file import HideHomeFolder, open_log_file
+from app.integrations.system import SystemMonitor
 from app.integrations.watcher import FolderWatcher
-from app.services.agent import Agent
+from app.services.agent import Agent, Worker
 from app.services.errors import AgentStateError, InvalidConfigError
+from app.services.explainer import Explainer
 from app.services.families import FamilyFinder
 from app.services.inbox import Inbox
 from app.services.logs import LogReader
-from app.services.models.settings import BatchLimits, Settings, SettingsChanges
+from app.services.models.settings import AISettings, BatchLimits, Settings, SettingsChanges, Topic
 from app.services.repositories.artifacts import ArtifactRepository
+from app.services.repositories.explanations import ExplanationRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.scanner import Scanner
 
@@ -43,7 +47,14 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
         app.state.artifact_repository = ArtifactRepository(engine)
         app.state.family_finder = FamilyFinder(app.state.artifact_repository)
         app.state.log_reader = LogReader(startup_config.log_path)
-        agent = _build_agent(startup_config, engine, app.state.artifact_repository)
+        settings = _to_settings(startup_config)
+        app.state.explainer = Explainer(
+            explanations=ExplanationRepository(engine),
+            connect=OllamaClient,
+            monitor=SystemMonitor(),
+            settings=settings,
+        )
+        agent = _build_agent(settings, engine, app.state.artifact_repository, [app.state.explainer])
         app.state.agent = agent
         app.state.reload_config = partial(_reload_config, config_path, startup_config, agent)
         agent.start()
@@ -68,12 +79,11 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
     return app
 
 
-def _build_agent(config: Config, engine: Engine, artifacts: ArtifactRepository) -> Agent:
-    settings = _to_settings(config)
+def _build_agent(settings: Settings, engine: Engine, artifacts: ArtifactRepository, workers: list[Worker]) -> Agent:
     scanner = Scanner(artifacts=artifacts, scan_runs=ScanRunRepository(engine), settings=settings)
     inbox = Inbox(settings.watcher_batch)
     watcher = FolderWatcher(keep=scanner.is_in_scope, on_change=inbox.add_changes)
-    return Agent(scanner=scanner, inbox=inbox, watcher=watcher, settings=settings)
+    return Agent(scanner=scanner, inbox=inbox, watcher=watcher, settings=settings, workers=workers)
 
 
 def _reload_config(path: Path, startup_config: Config, agent: Agent) -> SettingsChanges:
@@ -100,6 +110,17 @@ def _to_settings(config: Config) -> Settings:
             quiet=timedelta(seconds=config.watcher_batch.quiet_seconds),
             max_wait=timedelta(seconds=config.watcher_batch.max_wait_seconds),
         ),
+        topics=[Topic(id=topic.id, description=topic.description, hints=topic.hints) for topic in config.topics],
+        ai=_to_ai_settings(config) if config.ai.enabled else None,
+    )
+
+
+def _to_ai_settings(config: Config) -> AISettings:
+    return AISettings(
+        url=config.ai.url,
+        model=config.ai.model,
+        max_cpu_percent=config.ai.max_cpu_percent,
+        pause_on_battery=config.ai.pause_on_battery,
     )
 
 

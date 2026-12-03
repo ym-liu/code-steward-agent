@@ -6,10 +6,21 @@ from pydantic import BaseModel, ConfigDict
 
 from app.api.schemas.scans import ScanRunResponse
 from app.services.models.agent import AgentState
+from app.services.models.explanation import ExplainerState
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
+
+
+class AIStatusResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    state: ExplainerState
+    reason: str | None  # why it's not ready or waiting
+    model: str | None
+    waiting: int  # scripts and wrappers still to explain
+    current: Path | None  # the file being explained
 
 
 class StatusResponse(BaseModel):
@@ -25,3 +36,5 @@ class StatusResponse(BaseModel):
     watched_folders: list[Path]
     unwatched_folders: list[Path]  # missing or unreadable: only full scans see their changes
     waiting_changes: int
+
+    ai: AIStatusResponse

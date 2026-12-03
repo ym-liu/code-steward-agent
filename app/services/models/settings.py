@@ -13,6 +13,23 @@ class BatchLimits:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Topic:
+    """A library folder for files about one subject."""
+
+    id: str  # also the folder name, e.g. data-processing
+    description: str  # for the AI
+    hints: list[str]  # words in names or code that suggest it, used without AI
+
+
+@dataclass(frozen=True, kw_only=True)
+class AISettings:
+    url: str  # Ollama on this computer
+    model: str
+    max_cpu_percent: float  # only start while the system's CPU use is under this
+    pause_on_battery: bool
+
+
+@dataclass(frozen=True, kw_only=True)
 class Settings:
     """The config values the services run with. Main builds them from config.yaml."""
 
@@ -25,6 +42,10 @@ class Settings:
     # When to scan
     full_scan_interval: timedelta
     watcher_batch: BatchLimits
+
+    # Organizing
+    topics: list[Topic] = field(default_factory=list)  # "other" is added after them
+    ai: AISettings | None = None  # None: AI is off
 
 
 @dataclass(frozen=True, kw_only=True)

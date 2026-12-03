@@ -41,6 +41,19 @@ classDiagram
         variant
     }
 
+    class Explanation {
+        hash
+        model
+        prompt_version
+        summary
+        usage
+        inputs
+        outputs
+        topic
+        evidence
+        error
+    }
+
     class ScanRun {
         id
         trigger
@@ -94,6 +107,7 @@ classDiagram
     WatchedRoot "1" --> "*" Artifact : contains
     Family "*" --> "1..*" Artifact : groups
     Family --> FamilyRelation
+    Artifact "*" --> "0..1" Explanation : same hash
     Artifact --> ArtifactKind
     Artifact --> ArtifactStatus
     ScanRun --> ScanTrigger
@@ -108,6 +122,7 @@ classDiagram
 | WatchedRoot | Folder from `config.yaml`, and whether it's reachable                       |
 | Artifact    | One tracked file. Keeps its `id` through edits and renames                  |
 | Family      | Copies of the same file: one mainline (main version) + duplicates, variants |
+| Explanation | What a local AI says a script does. One per content, so copies share it     |
 | ScanRun     | One full or requested scan: trigger, outcome, timing, change counts         |
 
 ## Fields
@@ -132,6 +147,9 @@ classDiagram
 - **`classifier_version`**: version of the rules that set `kind`. Better rules only redo older results.
 - **`status`**: see [states](states.md).
 - **`Artifact.error`**: the current problem reading the file, e.g. permission denied. `None` if there is none. Not a state.
+- **`Explanation`**: keyed by `hash`, `model` and `prompt_version`, so an edit, a new model or new topics get a new one.
+  - **`evidence`**: line numbers that back the answer. Each must be a line the model was shown.
+  - **`error`**: why the answer failed the checks. `None` if it passed. A failed one isn't retried: same input, same answer.
 - **`ScanRun.trigger`**: why a scan ran (`ScanTrigger`).
   - **`startup`**: every time Code Kamaji starts.
   - **`scheduled`**: every `full_scan_interval_days`.

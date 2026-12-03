@@ -42,11 +42,11 @@ class ArtifactRepository:
             row = get_artifact(session, str(artifact_id))
             if row is None:
                 return None
-            return _to_artifact(row)
+            return to_artifact(row)
 
     def list_all(self) -> list[Artifact]:
         with Session(self._engine) as session:
-            return [_to_artifact(row) for row in list_artifacts(session)]
+            return [to_artifact(row) for row in list_artifacts(session)]
 
     def list_page(self, filters: ArtifactFilters, *, limit: int, offset: int) -> tuple[list[Artifact], int]:
         """One page of matching artifacts, sorted by location, plus how many match in total."""
@@ -60,12 +60,12 @@ class ArtifactRepository:
         with Session(self._engine) as session:
             rows = list_artifacts(session, row_filters, limit=limit, offset=offset)
             total = count_artifacts(session, row_filters)
-            return [_to_artifact(row) for row in rows], total
+            return [to_artifact(row) for row in rows], total
 
     def list_in_root(self, root: Path, statuses: list[ArtifactStatus]) -> list[Artifact]:
         with Session(self._engine) as session:
             rows = list_artifacts_in_root(session, str(root), [status.value for status in statuses])
-            return [_to_artifact(row) for row in rows]
+            return [to_artifact(row) for row in rows]
 
     def list_under(self, root: Path, paths: list[Path], statuses: list[ArtifactStatus]) -> list[Artifact]:
         """Artifacts at or under any of `paths`, which are inside `root`."""
@@ -78,18 +78,18 @@ class ArtifactRepository:
             for path in paths:
                 relative_path = str(path.relative_to(root))  # same format as _to_row
                 rows += list_artifacts_under(session, str(root), relative_path, relative_path + os.sep, status_values)
-            return [_to_artifact(row) for row in rows]
+            return [to_artifact(row) for row in rows]
 
     def list_with_hash(self, file_hash: str, statuses: list[ArtifactStatus]) -> list[Artifact]:
         with Session(self._engine) as session:
             rows = list_artifacts_with_hash(session, file_hash, [status.value for status in statuses])
-            return [_to_artifact(row) for row in rows]
+            return [to_artifact(row) for row in rows]
 
     def list_named(self, name: str, statuses: list[ArtifactStatus]) -> list[Artifact]:
         """Artifacts whose file name is `name`, in any case."""
         with Session(self._engine) as session:
             rows = list_artifacts_named(session, name.lower(), [status.value for status in statuses])
-            return [_to_artifact(row) for row in rows]
+            return [to_artifact(row) for row in rows]
 
 
 def _to_row(artifact: Artifact) -> ArtifactRow:
@@ -115,7 +115,7 @@ def _to_row(artifact: Artifact) -> ArtifactRow:
     )
 
 
-def _to_artifact(row: ArtifactRow) -> Artifact:
+def to_artifact(row: ArtifactRow) -> Artifact:
     return Artifact(
         id=UUID(row.id),
         root=Path(row.root),

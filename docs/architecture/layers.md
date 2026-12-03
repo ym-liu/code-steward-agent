@@ -9,7 +9,7 @@ flowchart TB
     api["<b>api/</b><br/>routes, request/response schemas"]
     services["<b>services/</b><br/>business logic, models, rules"]
     db["<b>db/</b><br/>SQLite via SQLAlchemy: setup, rows, queries"]
-    integrations["<b>integrations/</b><br/>file system, watcher, later AI and git"]
+    integrations["<b>integrations/</b><br/>file system, watcher, system, Ollama, git"]
 
     main --> config
     main --> api
@@ -45,80 +45,90 @@ Each layer has its own models.
 
 ```
 app/
-├── main.py              # setup: config, DB, watcher, services, the API
+├── main.py                 # setup: config, DB, watcher, services, the API
 ├── core/
-│   ├── config.py        # settings model, loads config.yaml
-│   └── priority.py      # lowers CPU and disk priority at startup
+│   ├── config.py           # settings model, loads config.yaml
+│   └── priority.py         # lowers CPU and disk priority at startup
 ├── api/
-│   ├── deps.py          # Depends functions that hand routes the services
-│   ├── errors.py        # turns service errors into HTTP responses
+│   ├── deps.py             # Depends functions that hand routes the services
+│   ├── errors.py           # turns service errors into HTTP responses
 │   ├── routes/
-│   │   ├── artifacts.py # /artifacts
-│   │   ├── config.py    # /config/reload
-│   │   ├── events.py    # /events: fake file changes, for testing
-│   │   ├── scans.py     # /scans
-│   │   ├── system.py    # /system/health, /system/status, /system/start, /system/stop
-│   │   └── logs.py      # /logs
-│   └── schemas/         # request and response models, one file per resource
-│       ├── artifacts.py # ArtifactResponse
-│       ├── config.py    # ConfigReloadResponse
-│       ├── events.py    # fake file changes
-│       ├── paths.py     # FullPath, shared by requests
-│       ├── scans.py     # scan requests, ScanRunResponse
-│       ├── system.py    # HealthResponse, StatusResponse
-│       └── logs.py      # log entries
+│   │   ├── artifacts.py    # /artifacts
+│   │   ├── config.py       # /config/reload
+│   │   ├── events.py       # /events: fake file changes, for testing
+│   │   ├── scans.py        # /scans
+│   │   ├── system.py       # /system/health, /system/status, /system/start, /system/stop
+│   │   └── logs.py         # /logs
+│   └── schemas/            # request and response models, one file per resource
+│       ├── artifacts.py    # ArtifactResponse
+│       ├── explanations.py # ExplanationResponse
+│       ├── config.py       # ConfigReloadResponse
+│       ├── events.py       # fake file changes
+│       ├── paths.py        # FullPath, shared by requests
+│       ├── scans.py        # scan requests, ScanRunResponse
+│       ├── system.py       # HealthResponse, StatusResponse
+│       └── logs.py         # log entries
 ├── services/
 │   ├── models/
-│   │   ├── agent.py     # AgentState, AgentStatus
-│   │   ├── artifact.py  # Artifact, its kinds and statuses
-│   │   ├── family.py    # Family, FamilyMember, FamilyRelation
-│   │   ├── log.py       # LogEntry, LogLevel
-│   │   ├── scan.py      # ScanRun, ScanCounts, its triggers and statuses, FoundFile
-│   │   └── settings.py  # Settings: config values the services run with
-│   ├── agent.py         # the service loop
-│   ├── errors.py        # service errors, e.g. AgentStateError
-│   ├── families.py      # finds an artifact's copies and variants
+│   │   ├── agent.py        # AgentState, AgentStatus
+│   │   ├── artifact.py     # Artifact, its kinds and statuses
+│   │   ├── explanation.py  # Explanation, Answer, the explainer's status
+│   │   ├── family.py       # Family, FamilyMember, FamilyRelation
+│   │   ├── log.py          # LogEntry, LogLevel
+│   │   ├── scan.py         # ScanRun, ScanCounts, its triggers and statuses, FoundFile
+│   │   └── settings.py     # Settings: config values the services run with
+│   ├── agent.py            # the service loop
+│   ├── errors.py           # service errors, e.g. AgentStateError
+│   ├── explainer.py        # AI explanations, one file at a time while idle
+│   ├── families.py         # finds an artifact's copies and variants
 │   ├── repositories/
-│   │   ├── artifacts.py # ArtifactRepository: saves and loads artifacts, converts rows
-│   │   ├── scan_runs.py # ScanRunRepository: same for scan runs
-│   │   └── times.py     # time format shared by both
-│   ├── inbox.py         # scan requests and batches of changed paths
-│   ├── jobs.py          # picks what the loop runs next
-│   ├── logs.py          # reads the log file for GET /logs
-│   ├── scanner.py       # compares the disk with the DB, finds what changed
-│   ├── schedule.py      # when the next full scan is due
+│   │   ├── artifacts.py    # ArtifactRepository: saves and loads artifacts, converts rows
+│   │   ├── explanations.py # ExplanationRepository, and which files still need one
+│   │   ├── scan_runs.py    # ScanRunRepository: same for scan runs
+│   │   └── times.py        # time format shared by the repositories
+│   ├── inbox.py            # scan requests and batches of changed paths
+│   ├── jobs.py             # picks what the loop runs next
+│   ├── logs.py             # reads the log file for GET /logs
+│   ├── scanner.py          # compares the disk with the DB, finds what changed
+│   ├── schedule.py         # when the next full scan is due
 │   └── rules/
-│       ├── scope.py     # should this path be scanned?
-│       ├── classify.py  # what kind of file is this?
-│       ├── sensitive.py # may it hold secrets?
-│       ├── families.py  # fingerprints, duplicate or variant, mainline
-│       ├── lifecycle.py # artifact status changes, see states.md
-│       ├── identity.py  # is this the same file as before?
-│       └── settings.py  # what did a config reload change?
+│       ├── scope.py        # should this path be scanned?
+│       ├── classify.py     # what kind of file is this?
+│       ├── sensitive.py    # may it hold secrets?
+│       ├── redact.py       # hides secrets before the AI sees a file
+│       ├── explanations.py # which files, prompt, answer checks
+│       ├── topics.py       # library topics, plus "other"
+│       ├── families.py     # fingerprints, duplicate or variant, mainline
+│       ├── lifecycle.py    # artifact status changes, see states.md
+│       ├── identity.py     # is this the same file as before?
+│       └── settings.py     # what did a config reload change?
 ├── db/
-│   ├── database.py      # opens the SQLite file, runs migrations
-│   ├── migrations/      # Alembic: one file per DB change
-│   ├── rows.py          # row classes, one per table, e.g. ArtifactRow
-│   ├── artifacts.py     # artifact queries: get, list, count, upsert
-│   └── scan_runs.py     # scan run queries: get, list, upsert
+│   ├── database.py         # opens the SQLite file, runs migrations
+│   ├── migrations/         # Alembic: one file per DB change
+│   ├── rows.py             # row classes, one per table, e.g. ArtifactRow
+│   ├── artifacts.py        # artifact queries: get, list, count, upsert
+│   ├── explanations.py     # explanation queries, and which files still need one
+│   └── scan_runs.py        # scan run queries: get, list, upsert
 └── integrations/
-    ├── filesystem.py    # walks folders, stats and hashes files
-    ├── log_file.py      # JSON Lines log file: writes, rotates, reads
-    ├── watcher.py       # OS file events via watchdog
-    ├── ai/              # later: AI providers
-    └── git/             # later: versioning the organized library
+    ├── filesystem.py       # walks folders, stats and hashes files
+    ├── log_file.py         # JSON Lines log file: writes, rotates, reads
+    ├── watcher.py          # OS file events via watchdog
+    ├── system.py           # CPU, memory, battery via psutil
+    ├── ai/
+    │   └── ollama.py       # local AI model over HTTP, can stop mid-answer
+    └── git/                # later: versioning the organized library
 
 tests/
-├── core/                # temp config files
-├── services/            # temp SQLite, fake events
-├── db/                  # temp SQLite
-├── integrations/        # real file system, real watchdog
-├── api/                 # FastAPI TestClient
-└── demo/                # runs the demo walk-through
+├── core/                   # temp config files
+├── services/               # temp SQLite, fake events
+├── db/                     # temp SQLite
+├── integrations/           # real file system, real watchdog
+├── api/                    # FastAPI TestClient
+└── demo/                   # runs the demo walk-through
 
 demo/
-├── files/               # sample files, not our code: lint skips them
-└── run.py               # starts the server on a copy of files/ and calls the API
+├── files/                  # sample files, not our code: lint skips them
+└── run.py                  # starts the server on a copy of files/ and calls the API
 ```
 
 - **`api/routes/` and `api/schemas/`**: one file per resource in each, e.g. `routes/scans.py` and `schemas/scans.py`. Schemas are only the JSON shape.

@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from app.services.agent import Agent
+from app.services.explainer import Explainer
 from app.services.families import FamilyFinder
 from app.services.logs import LogReader
 from app.services.models.settings import SettingsChanges
@@ -16,6 +17,10 @@ def _get_agent(request: Request) -> Agent:
 
 def _get_artifact_repository(request: Request) -> ArtifactRepository:
     return request.app.state.artifact_repository
+
+
+def _get_explainer(request: Request) -> Explainer:
+    return request.app.state.explainer
 
 
 def _get_family_finder(request: Request) -> FamilyFinder:
@@ -32,6 +37,7 @@ def _get_reload_config(request: Request) -> Callable[[], SettingsChanges]:
 
 AgentDep = Annotated[Agent, Depends(_get_agent)]
 ArtifactRepositoryDep = Annotated[ArtifactRepository, Depends(_get_artifact_repository)]
+ExplainerDep = Annotated[Explainer, Depends(_get_explainer)]
 FamilyFinderDep = Annotated[FamilyFinder, Depends(_get_family_finder)]
 LogReaderDep = Annotated[LogReader, Depends(_get_log_reader)]
 ReloadConfigDep = Annotated[Callable[[], SettingsChanges], Depends(_get_reload_config)]

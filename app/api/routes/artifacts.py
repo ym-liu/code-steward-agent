@@ -3,14 +3,16 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import ArtifactRepositoryDep, FamilyFinderDep
+from app.api.deps import ArtifactRepositoryDep, ExplainerDep, FamilyFinderDep
 from app.api.schemas.artifacts import (
     ArtifactDetailResponse,
     ArtifactListResponse,
     ArtifactResponse,
     FamilyMemberResponse,
 )
+from app.api.schemas.explanations import AnswerResponse, ExplanationResponse
 from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactFilters, ArtifactKind, ArtifactStatus
+from app.services.repositories.artifacts import ArtifactRepository
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 
@@ -44,9 +46,7 @@ def get_artifact(
     artifacts: ArtifactRepositoryDep, families: FamilyFinderDep, artifact_id: UUID
 ) -> ArtifactDetailResponse:
     """One artifact with its family: copies and variants of the same file."""
-    artifact = artifacts.get(artifact_id)
-    if artifact is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No artifact with ID {artifact_id}")
+    artifact = _get_or_404(artifacts, artifact_id)
     family = [
         FamilyMemberResponse(
             id=member.artifact.id,
@@ -57,6 +57,30 @@ def get_artifact(
         for member in families.find(artifact).members
     ]
     return ArtifactDetailResponse(**_to_response(artifact).model_dump(), family=family)
+
+
+@router.get("/{artifact_id}/explanation", responses={404: {"description": "No artifact with this ID"}})
+def get_explanation(
+    artifacts: ArtifactRepositoryDep, explainer: ExplainerDep, artifact_id: UUID
+) -> ExplanationResponse:
+    """What the local AI says the file does. Scripts and wrappers only, explained while the computer is idle."""
+    artifact = _get_or_404(artifacts, artifact_id)
+    found = explainer.find_explanation(artifact)
+    explanation = found.explanation
+    return ExplanationResponse(
+        state=found.state,
+        reason=found.reason,
+        model=explanation.model if explanation else None,
+        created_at=explanation.created_at if explanation else None,
+        answer=AnswerResponse.model_validate(explanation.answer) if explanation and explanation.answer else None,
+    )
+
+
+def _get_or_404(artifacts: ArtifactRepository, artifact_id: UUID) -> Artifact:
+    artifact = artifacts.get(artifact_id)
+    if artifact is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No artifact with ID {artifact_id}")
+    return artifact
 
 
 def _to_response(artifact: Artifact) -> ArtifactResponse:

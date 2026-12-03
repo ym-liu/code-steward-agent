@@ -28,6 +28,24 @@ watcher_batch:
   quiet_seconds: 2
   max_wait_seconds: 30
 
+# Library topics: each is a folder for files about one subject. "other" is always added after them.
+# hints: lowercase words in file names or code that suggest the topic, used when AI is off.
+# Leave this out to use the default topics: machine-learning, data-processing, web-and-network,
+# file-automation, setup-and-deployment, developer-tools, exercises.
+# topics:
+#   - id: data-processing
+#     description: Reading, cleaning, converting or reporting data, e.g. CSV, JSON, Excel, logs, SQL
+#     hints: [pandas, csv, json, report]
+
+# AI explanations of scripts and wrappers, by a model running on this computer (https://ollama.com).
+# They only run while the computer is idle, and never see sensitive files or secrets.
+ai:
+  enabled: false
+  url: http://127.0.0.1:11434   # only this computer is allowed
+  model: qwen3.5:4b-q4_K_M      # pull it first: ollama pull qwen3.5:4b-q4_K_M
+  max_cpu_percent: 50           # only start an answer while CPU use is under this
+  pause_on_battery: true
+
 # Where artifacts are saved.
 database_path: ~/.code-kamaji/kamaji.sqlite3
 

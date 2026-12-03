@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event, Lock, Thread
+from typing import Protocol
 
 from app.integrations.watcher import FolderWatcher
 from app.services.errors import AgentStateError, OutOfScopeError
@@ -17,14 +18,33 @@ from app.services.scanner import Scanner
 logger = logging.getLogger(__name__)
 
 
+class Worker(Protocol):
+    """Background work that starts and stops with the agent, in its own thread, e.g. the explainer."""
+
+    def start(self) -> None: ...
+    def stop(self) -> None: ...
+    def join(self) -> None: ...
+    def use_settings(self, settings: Settings) -> None: ...
+
+
 class Agent:
     """The service loop: full scans on a schedule, requested scans, watcher batches, and new settings.
 
-    Runs in its own thread, the only one that writes to the DB. Watches the folders while running.
+    Runs in its own thread, the only one that writes artifacts and scan runs. Watches the folders while running.
+    Starts and stops `workers` with it.
     """
 
-    def __init__(self, *, scanner: Scanner, inbox: Inbox, watcher: FolderWatcher, settings: Settings) -> None:
+    def __init__(
+        self,
+        *,
+        scanner: Scanner,
+        inbox: Inbox,
+        watcher: FolderWatcher,
+        settings: Settings,
+        workers: list[Worker] | None = None,
+    ) -> None:
         self._scanner = scanner
+        self._workers = workers or []
         self._inbox = inbox
         self._watcher = watcher  # only touched by the loop
         self._jobs = JobQueue(inbox)
@@ -51,6 +71,8 @@ class Agent:
             self._jobs = JobQueue(self._inbox)  # a fresh schedule: the startup scan is due
             self._thread = Thread(target=self._run, name="agent", daemon=True)
             self._thread.start()
+            for worker in self._workers:
+                worker.start()
 
     def stop(self) -> None:
         """Ask the loop to stop after the current step. Raises `AgentStateError` if it isn't running."""
@@ -59,6 +81,8 @@ class Agent:
             self._state = AgentState.STOPPING
             self._stop.set()
             self._interrupt.set()
+            for worker in self._workers:
+                worker.stop()
         self._inbox.wake()
 
     def request_scan(self, paths: list[Path] | None) -> ScanRequest:
@@ -95,11 +119,13 @@ class Agent:
             self._restart_required = restart_required
             if affects_scanning(changes):
                 self._interrupt.set()
+        for worker in self._workers:
+            worker.use_settings(settings)
         self._inbox.wake()
         return replace(changes, restart_required=restart_required)
 
     def join(self) -> None:
-        """Block until the loop has stopped."""
+        """Block until the loop and the workers have stopped."""
         if self._thread is not None:
             self._thread.join()
 
@@ -130,8 +156,10 @@ class Agent:
         try:
             self._loop()
         finally:
-            logger.info("Agent stopped")
             self._watcher.stop()
+            for worker in self._workers:
+                worker.join()  # so a stopped agent can start again without two copies of a worker
+            logger.info("Agent stopped")
             with self._lock:
                 self._watched_folders = []
                 self._state = AgentState.STOPPED

@@ -42,3 +42,9 @@ def test_status_shows_the_watched_folder(client, watched):
     wait_until(lambda: client.get("/system/status").json()["watched_folders"])
 
     assert client.get("/system/status").json()["watched_folders"] == [str(watched)]
+
+
+def test_status_shows_ai_off_by_default(client):
+    wait_until(lambda: client.get("/system/status").json()["ai"]["state"] == "off")
+
+    assert client.get("/system/status").json()["ai"]["waiting"] == 0

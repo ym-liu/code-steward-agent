@@ -61,6 +61,12 @@ def test_home_is_expanded(tmp_path):
         "watched_folders: [~/scripts, ~/scripts]\n",
         "watched_folders: [~/scripts]\nwatcher_batch: {quiet_seconds: 0}\n",
         "watched_folders: [~/scripts]\nwatcher_batch: {max_path: 10}\n",
+        "watched_folders: [~/scripts]\nai: {url: 'http://example.com:11434'}\n",
+        "watched_folders: [~/scripts]\nai: {url: 'https://127.0.0.1:11434'}\n",
+        "watched_folders: [~/scripts]\nai: {max_cpu_percent: 0}\n",
+        "watched_folders: [~/scripts]\ntopics: [{id: a, description: x}, {id: a, description: y}]\n",
+        "watched_folders: [~/scripts]\ntopics: [{id: other, description: x}]\n",
+        "watched_folders: [~/scripts]\ntopics: [{id: Data Stuff, description: x}]\n",
     ],
     ids=[
         "no watched folders",
@@ -76,6 +82,12 @@ def test_home_is_expanded(tmp_path):
         "duplicate watched folders",
         "batch wait not positive",
         "unknown batch key",
+        "AI on another computer",
+        "AI not plain http",
+        "AI CPU limit not positive",
+        "duplicate topics",
+        "topic named other",
+        "topic not a folder name",
     ],
 )
 def test_invalid_config_is_rejected(tmp_path, text):
@@ -97,3 +109,10 @@ def test_sibling_watched_folders_are_allowed(tmp_path):
 def test_missing_file_says_what_to_do(tmp_path):
     with pytest.raises(FileNotFoundError, match=r"config\.example\.yaml"):
         load_config(tmp_path / "config.yaml")
+
+
+def test_ai_is_off_and_topics_have_defaults(tmp_path):
+    config = load_config(write_config(tmp_path, "watched_folders: [~/scripts]\n"))
+
+    assert config.ai.enabled is False
+    assert "data-processing" in [topic.id for topic in config.topics]

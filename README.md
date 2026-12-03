@@ -6,6 +6,7 @@ A local background agent that finds and organizes scripts and other code artifac
 - **Classifies**: script, wrapper, source, config, data and more, with the language and why
 - **Flags secrets**: `.env`, keys and passwords are marked sensitive
 - **Groups copies**: exact copies and edited copies of a file form a family, with one mainline
+- **Explains scripts** (optional): a local AI model says what each script does, only while your computer is idle
 
 ## Stack
 
@@ -65,6 +66,17 @@ uv run python -m demo.run
 ```
 
 It copies the files to a temp folder, starts the server, and walks through the scan, kinds, sensitive files, a family and a live edit. The server keeps running for `/docs` until Ctrl+C.
+
+## AI explanations (optional)
+
+Code Kamaji can ask a model on your own computer what each script and wrapper does. Nothing leaves your computer.
+
+1. Install [Ollama](https://ollama.com), then pull the model: `ollama pull qwen3.5:4b-q4_K_M` (3 GB)
+2. Set `ai: {enabled: true}` in `config.yaml`, then `POST /config/reload`
+
+- **Speed**: about 30 seconds per script on a laptop CPU. Copies are explained once.
+- **Your computer stays usable**: it only starts while CPU use is under `max_cpu_percent`, never on battery, and uses half the cores at most. If you get busy mid-answer, it stops and tries again later.
+- **Progress**: `ai` in `/system/status`. Read one with `GET /artifacts/{id}/explanation`.
 
 ## Run
 

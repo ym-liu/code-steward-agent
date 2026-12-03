@@ -16,15 +16,18 @@ SECRET_NAMES = re.compile(
 )
 SECRET_EXTENSIONS = {".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".kdbx"}
 
-# Secrets written in a file, e.g. `password = "hunter22"`
+# Secrets written in a file, e.g. `password = "hunter22"`. `keep` is what redact.py leaves in place
 SECRET_CONTENT = [
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "contains a private key"),
+    (
+        re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----)?", re.DOTALL),
+        "contains a private key",
+    ),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "contains an AWS access key"),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"), "contains a GitHub token"),
     (
         re.compile(
-            r"""\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b
-                \s*[:=]\s*['"]?[^\s'"]{6,}""",
+            r"""(?P<keep>\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b
+                \s*[:=]\s*['"]?)[^\s'"]{6,}""",
             re.IGNORECASE | re.VERBOSE,
         ),
         "contains a password or key",
