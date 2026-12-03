@@ -14,7 +14,7 @@ down_revision = "0002"
 
 
 def upgrade() -> None:
-    # Fingerprints stay empty until the next scan: CLASSIFIER_VERSION 2 reclassifies every artifact
+    # Fingerprints fill in at the next scan: CLASSIFIER_VERSION went up, so every artifact is classified again
     with op.batch_alter_table("artifacts") as batch:
         batch.add_column(sa.Column("name", sa.Text(), nullable=False, server_default=""))
         batch.add_column(sa.Column("fingerprint", sa.Integer(), nullable=True))

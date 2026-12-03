@@ -5,7 +5,7 @@ from pathlib import PurePath
 from app.services.models.artifact import ArtifactKind
 from app.services.rules.sensitive import find_sensitive_reason
 
-CLASSIFIER_VERSION = 2  # raise when the rules change, so older results are redone
+CLASSIFIER_VERSION = 3  # raise when the rules change, so older results are redone
 HEAD_SIZE = 8192  # bytes of each file the rules look at
 
 # Code, by extension
@@ -68,17 +68,19 @@ ENTRY_POINTS = {
 
 # A line that runs another program or script, e.g. `python train.py` or `java -jar app.jar`
 RUNS_PROGRAM = re.compile(
-    r"""(?:^|[\s;&|(])(?:
-        (?:python3?|py|node|ruby|perl|rscript|bash|sh|pwsh|powershell)\s+\S+
-        | java\s+(?:-jar\s+)?\S+
-        | exec\s+\S+
-        | call\s+\S+
-        | start\s+\S+
-        | \.{1,2}[/\\]\S+
-        | \S+\.(?:exe|py|sh|bat|cmd|ps1|jar|js)\b
+    r"""
+        (?:^|[;&|(`]\s*)                           # where a command starts, not an argument like `cp a.py out/`
+        (?:(?:sudo|nohup|time|env)\s+|\w+=\S*\s+)*  # e.g. `sudo` or `DEBUG=1` before the command
+        (?:
+            (?:python3?|py|node|ruby|perl|rscript|bash|sh|pwsh|powershell)\s+\S+
+            | java\s+(?:-jar\s+)?\S+
+            | (?:exec|call|start)\s+\S+
+            | \.{1,2}[/\\]\S+
+            | \S+\.(?:exe|py|sh|bat|cmd|ps1|jar|js)\b
+        )
         | subprocess\.\w+\(
         | os\.system\(
-    )""",
+    """,
     re.IGNORECASE | re.VERBOSE,
 )
 WRAPPER_MAX_LINES = 15  # meaningful lines, without comments and blanks
