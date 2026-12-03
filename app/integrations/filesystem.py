@@ -1,3 +1,4 @@
+import glob
 import hashlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -62,6 +63,13 @@ def hash_file(path: Path) -> str:
     """SHA-256 of the content, read in chunks."""
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def total_size(path: Path) -> int:
+    """Bytes of `path` and the files next to it named like it, e.g. a DB's -wal file or old logs. 0 if none."""
+    if not path.parent.is_dir():
+        return 0
+    return sum(file.stat().st_size for file in path.parent.glob(glob.escape(path.name) + "*") if file.is_file())
 
 
 def _is_link(path: Path) -> bool:

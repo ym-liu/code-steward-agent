@@ -8,7 +8,6 @@ from typing import cast
 import pytest
 
 from app.integrations.ai.ollama import OllamaClient, OllamaError
-from app.integrations.system import SystemMonitor
 
 
 class FakeServer(ThreadingHTTPServer):
@@ -117,13 +116,3 @@ def test_error_answer_raises(client, server):
 def test_unreachable_ollama_raises():
     with pytest.raises(OllamaError, match="Can't reach Ollama"):
         OllamaClient("http://127.0.0.1:1").list_models()
-
-
-def test_system_monitor_reads_this_computer():
-    monitor = SystemMonitor()
-
-    assert 0 <= monitor.cpu_percent() <= 100
-    assert 0 <= monitor.cpu_percent(excluding="ollama") <= 100
-    assert monitor.cpu_count() >= 1
-    assert monitor.available_memory() > 0
-    assert monitor.on_battery() in (True, False)

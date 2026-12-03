@@ -3,7 +3,7 @@ from datetime import UTC
 
 import pytest
 
-from app.integrations.filesystem import hash_file, is_gone, stat_file, walk_files
+from app.integrations.filesystem import hash_file, is_gone, stat_file, total_size, walk_files
 
 
 def write(path, text="print('hi')"):
@@ -122,3 +122,12 @@ def test_hash_is_sha256_of_the_content(tmp_path):
     path = write(tmp_path / "backup.py", "print('backup')")
 
     assert hash_file(path) == hashlib.sha256(b"print('backup')").hexdigest()
+
+
+def test_total_size_counts_files_named_like_it(tmp_path):
+    (tmp_path / "kamaji.sqlite3").write_bytes(b"x" * 10)
+    (tmp_path / "kamaji.sqlite3-wal").write_bytes(b"x" * 5)
+    (tmp_path / "other.sqlite3").write_bytes(b"x" * 100)
+
+    assert total_size(tmp_path / "kamaji.sqlite3") == 15
+    assert total_size(tmp_path / "missing" / "kamaji.log") == 0

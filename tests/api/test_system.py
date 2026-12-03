@@ -48,3 +48,10 @@ def test_status_shows_ai_off_by_default(client):
     wait_until(lambda: client.get("/system/status").json()["ai"]["state"] == "off")
 
     assert client.get("/system/status").json()["ai"]["waiting"] == 0
+
+
+def test_status_shows_resource_use(client):
+    resources = client.get("/system/status").json()["resources"]
+
+    assert resources["memory_mb"] > 0
+    assert resources["db_size_mb"] > 0

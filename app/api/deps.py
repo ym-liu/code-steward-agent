@@ -11,6 +11,7 @@ from app.services.logs import LogReader
 from app.services.models.settings import SettingsChanges
 from app.services.planner import Planner
 from app.services.repositories.artifacts import ArtifactRepository
+from app.services.resources import ResourceMeter
 
 
 def _get_agent(request: Request) -> Agent:
@@ -41,6 +42,10 @@ def _get_planner(request: Request) -> Planner:
     return request.app.state.planner
 
 
+def _get_resource_meter(request: Request) -> ResourceMeter:
+    return request.app.state.resource_meter
+
+
 def _get_reload_config(request: Request) -> Callable[[], SettingsChanges]:
     return request.app.state.reload_config
 
@@ -52,4 +57,5 @@ FamilyFinderDep = Annotated[FamilyFinder, Depends(_get_family_finder)]
 LibraryWriterDep = Annotated[LibraryWriter, Depends(_get_library_writer)]
 LogReaderDep = Annotated[LogReader, Depends(_get_log_reader)]
 PlannerDep = Annotated[Planner, Depends(_get_planner)]
+ResourceMeterDep = Annotated[ResourceMeter, Depends(_get_resource_meter)]
 ReloadConfigDep = Annotated[Callable[[], SettingsChanges], Depends(_get_reload_config)]

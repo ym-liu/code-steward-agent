@@ -23,6 +23,16 @@ class AIStatusResponse(BaseModel):
     current: Path | None  # the file being explained
 
 
+class ResourcesResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    cpu_percent: float  # since the last status, of all cores
+    memory_mb: float
+    db_size_mb: float
+    log_size_mb: float
+    ollama_memory_mb: float | None  # None if Ollama isn't running
+
+
 class StatusResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -38,3 +48,4 @@ class StatusResponse(BaseModel):
     waiting_changes: int
 
     ai: AIStatusResponse
+    resources: ResourcesResponse  # Code Kamaji's own use

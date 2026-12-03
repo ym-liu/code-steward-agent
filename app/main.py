@@ -29,6 +29,7 @@ from app.services.planner import Planner
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.explanations import ExplanationRepository
 from app.services.repositories.scan_runs import ScanRunRepository
+from app.services.resources import ResourceMeter
 from app.services.scanner import Scanner
 
 CONFIG_PATH = Path("config.yaml")
@@ -53,10 +54,12 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
         explanations = ExplanationRepository(engine)
         app.state.planner = Planner(app.state.artifact_repository, explanations, settings)
         app.state.library_writer = LibraryWriter(explanations, settings)
+        monitor = SystemMonitor()
+        app.state.resource_meter = ResourceMeter(monitor, startup_config.database_path, startup_config.log_path)
         app.state.explainer = Explainer(
             explanations=explanations,
             connect=OllamaClient,
-            monitor=SystemMonitor(),
+            monitor=monitor,
             settings=settings,
         )
         agent = _build_agent(settings, engine, app.state.artifact_repository, [app.state.explainer])

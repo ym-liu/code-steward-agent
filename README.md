@@ -106,7 +106,7 @@ uv run uvicorn app.main:create_app --factory --reload
 Then open:
 
 - http://localhost:8000/system/health: checks the API is up
-- http://localhost:8000/system/status: is the agent running, and how did the last scan go
+- http://localhost:8000/system/status: is the agent running, how did the last scan go, and what it uses: CPU, memory, disk
 - http://localhost:8000/artifacts: the files Code Kamaji tracks, with filters, e.g. `?kind=script&sensitive=false`
 - http://localhost:8000/artifacts/{id}: one file and its family (copies and edited copies)
 - http://localhost:8000/library/plan: where each file would go in the library, after `POST /library/plan`

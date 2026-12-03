@@ -78,6 +78,7 @@ app/
 │   │   ├── family.py       # Family, FamilyMember, FamilyRelation
 │   │   ├── library.py      # Unit, Plan, PlannedFile, LibraryRun, the writer's status
 │   │   ├── log.py          # LogEntry, LogLevel
+│   │   ├── resources.py    # Resources: CPU, memory, disk use
 │   │   ├── scan.py         # ScanRun, ScanCounts, its triggers and statuses, FoundFile
 │   │   └── settings.py     # Settings: config values the services run with
 │   ├── agent.py            # the service loop
@@ -86,6 +87,7 @@ app/
 │   ├── families.py         # finds an artifact's copies and variants
 │   ├── library_writer.py   # copies a plan into the library as a git commit, undoes runs
 │   ├── planner.py          # library plans: which files go where, and why
+│   ├── resources.py        # reads Code Kamaji's CPU, memory and disk use
 │   ├── repositories/
 │   │   ├── artifacts.py    # ArtifactRepository: saves and loads artifacts, converts rows
 │   │   ├── explanations.py # ExplanationRepository, and which files still need one
@@ -123,7 +125,7 @@ app/
     ├── filesystem.py       # walks folders, stats and hashes files
     ├── log_file.py         # JSON Lines log file: writes, rotates, reads
     ├── watcher.py          # OS file events via watchdog
-    ├── system.py           # CPU, memory, battery via psutil
+    ├── system.py           # CPU, memory, battery via psutil, for the computer and for us
     ├── library.py          # the library folder: manifest, copies that are never half written
     ├── git.py              # git through its command line: commit, log, revert
     ├── ai/
