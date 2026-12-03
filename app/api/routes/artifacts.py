@@ -3,8 +3,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import ArtifactRepositoryDep
-from app.api.schemas.artifacts import ArtifactListResponse, ArtifactResponse
+from app.api.deps import ArtifactRepositoryDep, FamilyFinderDep
+from app.api.schemas.artifacts import (
+    ArtifactDetailResponse,
+    ArtifactListResponse,
+    ArtifactResponse,
+    FamilyMemberResponse,
+)
 from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactFilters, ArtifactKind, ArtifactStatus
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
@@ -35,11 +40,23 @@ def list_artifacts(
 
 
 @router.get("/{artifact_id}", responses={404: {"description": "No artifact with this ID"}})
-def get_artifact(artifacts: ArtifactRepositoryDep, artifact_id: UUID) -> ArtifactResponse:
+def get_artifact(
+    artifacts: ArtifactRepositoryDep, families: FamilyFinderDep, artifact_id: UUID
+) -> ArtifactDetailResponse:
+    """One artifact with its family: copies and variants of the same file."""
     artifact = artifacts.get(artifact_id)
     if artifact is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No artifact with ID {artifact_id}")
-    return _to_response(artifact)
+    family = [
+        FamilyMemberResponse(
+            id=member.artifact.id,
+            path=member.artifact.root / member.artifact.relative_path,
+            relation=member.relation,
+            modified_at=member.artifact.modified_at,
+        )
+        for member in families.find(artifact).members
+    ]
+    return ArtifactDetailResponse(**_to_response(artifact).model_dump(), family=family)
 
 
 def _to_response(artifact: Artifact) -> ArtifactResponse:

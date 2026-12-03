@@ -332,6 +332,7 @@ def test_new_file_is_classified(scanner, artifacts, watched):
     artifact = by_path(artifacts)["train.py"]
     assert (artifact.kind, artifact.language) == (ArtifactKind.SCRIPT, "Python")
     assert artifact.classifier_version == CLASSIFIER_VERSION
+    assert artifact.fingerprint is not None
 
 
 def test_modified_file_is_classified_again(scanner, artifacts, watched):

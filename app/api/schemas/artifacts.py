@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from app.services.models.artifact import ArtifactKind, ArtifactStatus
+from app.services.models.family import FamilyRelation
 
 
 class ArtifactResponse(BaseModel):
@@ -33,6 +34,17 @@ class ArtifactResponse(BaseModel):
     status: ArtifactStatus
     status_changed_at: datetime
     first_seen: datetime
+
+
+class FamilyMemberResponse(BaseModel):
+    id: UUID
+    path: Path
+    relation: FamilyRelation
+    modified_at: datetime
+
+
+class ArtifactDetailResponse(ArtifactResponse):
+    family: list[FamilyMemberResponse]  # mainline first, then duplicates, then variants. Includes this artifact
 
 
 class ArtifactListResponse(BaseModel):

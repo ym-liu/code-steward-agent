@@ -10,6 +10,7 @@ from app.services.models.settings import Settings
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
 from app.services.rules.classify import CLASSIFIER_VERSION, HEAD_SIZE, classify
+from app.services.rules.families import fingerprint
 from app.services.rules.identity import is_modified, match_moves
 from app.services.rules.lifecycle import apply_found, move, new_artifact, set_classification, set_status
 from app.services.rules.scope import is_in_scope
@@ -90,6 +91,7 @@ class Scanner:
         except OSError:
             return False
         set_classification(artifact, classify(path, head))
+        artifact.fingerprint = fingerprint(head)
         return True
 
     def is_in_scope(self, path: Path, is_folder: bool) -> bool:

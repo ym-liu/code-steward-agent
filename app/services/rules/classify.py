@@ -5,7 +5,7 @@ from pathlib import PurePath
 from app.services.models.artifact import ArtifactKind
 from app.services.rules.sensitive import find_sensitive_reason
 
-CLASSIFIER_VERSION = 1  # raise when the rules change, so older results are redone
+CLASSIFIER_VERSION = 2  # raise when the rules change, so older results are redone
 HEAD_SIZE = 8192  # bytes of each file the rules look at
 
 # Code, by extension
@@ -122,7 +122,7 @@ class Classification:
 
 def classify(path: PurePath, head: bytes) -> Classification:
     """What kind of file this is and whether it's sensitive, from its name and its first `HEAD_SIZE` bytes."""
-    text = _decode(head)
+    text = decode_text(head)
     result = _classify_kind(path, head, text)
     return replace(result, sensitive_reason=find_sensitive_reason(path, result.kind, text))
 
@@ -204,7 +204,7 @@ def _meaningful_lines(text: str) -> list[str]:
     return lines
 
 
-def _decode(head: bytes) -> str | None:
+def decode_text(head: bytes) -> str | None:
     """The text, `None` if it's binary (has a NUL byte or isn't UTF-8)."""
     if b"\x00" in head:
         return None

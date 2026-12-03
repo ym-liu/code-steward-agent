@@ -17,6 +17,7 @@ from app.integrations.log_file import HideHomeFolder, open_log_file
 from app.integrations.watcher import FolderWatcher
 from app.services.agent import Agent
 from app.services.errors import AgentStateError, InvalidConfigError
+from app.services.families import FamilyFinder
 from app.services.inbox import Inbox
 from app.services.logs import LogReader
 from app.services.models.settings import BatchLimits, Settings, SettingsChanges
@@ -40,6 +41,7 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
         lower_priority()
         engine = open_database(startup_config.database_path)
         app.state.artifact_repository = ArtifactRepository(engine)
+        app.state.family_finder = FamilyFinder(app.state.artifact_repository)
         app.state.log_reader = LogReader(startup_config.log_path)
         agent = _build_agent(startup_config, engine, app.state.artifact_repository)
         app.state.agent = agent

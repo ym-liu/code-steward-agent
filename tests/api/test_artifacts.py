@@ -1,5 +1,7 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -93,6 +95,17 @@ def test_get_one_artifact(client, saved):
     assert response.status_code == 200
     assert response.json()["kind"] == "script"
     assert response.json()["sensitive"] is False
+
+
+def test_one_artifact_has_its_family(client, saved):
+    copy = replace(saved[0], id=uuid4(), relative_path=Path("copy") / "a.py", hash="ab12")
+    original = replace(saved[0], hash="ab12")
+    client.app.state.artifact_repository.save_all([original, copy])
+
+    family = client.get(f"/artifacts/{saved[0].id}").json()["family"]
+
+    assert [member["relation"] for member in family] == ["mainline", "duplicate"]
+    assert {member["id"] for member in family} == {str(original.id), str(copy.id)}
 
 
 def test_unknown_artifact_is_not_found(client):

@@ -14,6 +14,8 @@ Small things to come back to later.
 ## Identity and classifying
 
 - **File ID**: the OS gives every file an ID (inode on Linux/macOS) that survives renames. Store it to detect renames without reading the file.
+- **Variants of tiny files**: any edit to a 1 or 2 line file changes most of its fingerprint, so its variants aren't found. Fix: compare short files line by line.
+- **Variants past 8 KB**: fingerprints only see the first 8 KB, so files that differ later look like close variants.
 - **Plugins per file type**: one small extractor per file type, so supporting a new type doesn't change the core.
 
 ## Decisions to keep

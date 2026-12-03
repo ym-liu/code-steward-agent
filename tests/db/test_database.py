@@ -28,15 +28,26 @@ def test_db_from_before_migrations_is_upgraded(tmp_path):
     path = tmp_path / "kamaji.sqlite3"
     engine = open_database(path)
     with engine.begin() as connection:  # back to the schema create_all made, with no version table
-        for column in ("language", "confidence", "reasons", "sensitive_reason"):
+        connection.execute(text("DROP INDEX ix_artifacts_name"))
+        connection.execute(text("DROP INDEX ix_artifacts_hash"))
+        for column in ("language", "confidence", "reasons", "sensitive_reason", "name", "fingerprint"):
             connection.execute(text(f"ALTER TABLE artifacts DROP COLUMN {column}"))
         connection.execute(text("DROP TABLE alembic_version"))
+        connection.execute(
+            text(
+                "INSERT INTO artifacts VALUES ('1', '/home/ana', 'tools/Backup.py', 1, 'x', NULL, NULL, 'script', 1,"
+                " 'active', 'x', 'x')"
+            )
+        )
     engine.dispose()
 
     engine = open_database(path)
 
     columns = [column["name"] for column in inspect(engine).get_columns("artifacts")]
     assert "sensitive_reason" in columns
+    assert "fingerprint" in columns
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT name FROM artifacts")).scalar() == "backup.py"
     engine.dispose()
 
 

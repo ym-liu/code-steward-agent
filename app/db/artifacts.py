@@ -68,6 +68,17 @@ def list_artifacts_under(
     return rows
 
 
+def list_artifacts_with_hash(session: Session, file_hash: str, statuses: list[str]) -> list[ArtifactRow]:
+    query = select(ArtifactRow).where(ArtifactRow.hash == file_hash, ArtifactRow.status.in_(statuses))
+    return list(session.scalars(query))
+
+
+def list_artifacts_named(session: Session, name: str, statuses: list[str]) -> list[ArtifactRow]:
+    """`name` in lowercase."""
+    query = select(ArtifactRow).where(ArtifactRow.name == name, ArtifactRow.status.in_(statuses))
+    return list(session.scalars(query))
+
+
 def _filter(query: Select, filters: ArtifactRowFilters) -> Select:
     if filters.statuses is not None:
         query = query.where(ArtifactRow.status.in_(filters.statuses))

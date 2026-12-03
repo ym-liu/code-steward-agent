@@ -17,6 +17,7 @@ classDiagram
         hash
         size
         modified_at
+        fingerprint
         kind
         language
         confidence
@@ -30,7 +31,14 @@ classDiagram
     }
 
     class Family {
-        id
+        members
+    }
+
+    class FamilyRelation {
+        <<enumeration>>
+        mainline
+        duplicate
+        variant
     }
 
     class ScanRun {
@@ -84,8 +92,8 @@ classDiagram
     }
 
     WatchedRoot "1" --> "*" Artifact : contains
-    Family "1" --> "1..*" Artifact : groups
-    Family "0..1" --> "1" Artifact : mainline
+    Family "*" --> "1..*" Artifact : groups
+    Family --> FamilyRelation
     Artifact --> ArtifactKind
     Artifact --> ArtifactStatus
     ScanRun --> ScanTrigger
@@ -99,7 +107,7 @@ classDiagram
 | ----------- | --------------------------------------------------------------------------- |
 | WatchedRoot | Folder from `config.yaml`, and whether it's reachable                       |
 | Artifact    | One tracked file. Keeps its `id` through edits and renames                  |
-| Family      | Copies of the same script: one mainline (main version) + sidings (variants) |
+| Family      | Copies of the same file: one mainline (main version) + duplicates, variants |
 | ScanRun     | One full or requested scan: trigger, outcome, timing, change counts         |
 
 ## Fields
@@ -107,6 +115,7 @@ classDiagram
 - **`WatchedRoot.path` + `relative_path`**: the artifact's full location.
 - **`id`**: not derived from the path, so it survives renames.
 - **`hash`**: content fingerprint. `None` for files over the size limit.
+- **`fingerprint`**: a simhash of the first 8 KB's lines. Similar files get similar fingerprints. `None` for binary files.
 - **`size` + `modified_at`**: if both are unchanged, the file isn't hashed again.
 - **`kind`**: what the file is (`ArtifactKind`).
   - **`script`**: code you run directly, e.g. `backup.py`, `deploy.sh`.
@@ -131,7 +140,11 @@ classDiagram
 
 ## Rules
 
-- **Family**: every artifact starts as its own family. Grouping merges families.
+- **Family**: found on request from the DB, never saved, so it can't go stale. Only active artifacts join.
+  - **`duplicate`**: same `hash` as the mainline, whatever its name.
+  - **`variant`**: same name and kind, `fingerprint` at most 10 bits apart, e.g. an edited copy.
+  - **`mainline`**: the newest `modified_at`, likely the copy in use.
+  - Members link through each other, e.g. a variant of a renamed copy joins too.
 
 ## Not in the model
 

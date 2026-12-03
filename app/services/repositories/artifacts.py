@@ -12,7 +12,9 @@ from app.db.artifacts import (
     get_artifact,
     list_artifacts,
     list_artifacts_in_root,
+    list_artifacts_named,
     list_artifacts_under,
+    list_artifacts_with_hash,
     upsert_artifact,
 )
 from app.db.rows import ArtifactRow
@@ -78,15 +80,28 @@ class ArtifactRepository:
                 rows += list_artifacts_under(session, str(root), relative_path, relative_path + os.sep, status_values)
             return [_to_artifact(row) for row in rows]
 
+    def list_with_hash(self, file_hash: str, statuses: list[ArtifactStatus]) -> list[Artifact]:
+        with Session(self._engine) as session:
+            rows = list_artifacts_with_hash(session, file_hash, [status.value for status in statuses])
+            return [_to_artifact(row) for row in rows]
+
+    def list_named(self, name: str, statuses: list[ArtifactStatus]) -> list[Artifact]:
+        """Artifacts whose file name is `name`, in any case."""
+        with Session(self._engine) as session:
+            rows = list_artifacts_named(session, name.lower(), [status.value for status in statuses])
+            return [_to_artifact(row) for row in rows]
+
 
 def _to_row(artifact: Artifact) -> ArtifactRow:
     return ArtifactRow(
         id=str(artifact.id),
         root=str(artifact.root),
         relative_path=str(artifact.relative_path),
+        name=artifact.relative_path.name.lower(),
         size=artifact.size,
         modified_at=format_time(artifact.modified_at),
         hash=artifact.hash,
+        fingerprint=artifact.fingerprint,
         error=artifact.error,
         kind=artifact.kind.value,
         language=artifact.language,
@@ -108,6 +123,7 @@ def _to_artifact(row: ArtifactRow) -> Artifact:
         size=row.size,
         modified_at=parse_time(row.modified_at),
         hash=row.hash,
+        fingerprint=row.fingerprint,
         error=row.error,
         kind=ArtifactKind(row.kind),
         language=row.language,

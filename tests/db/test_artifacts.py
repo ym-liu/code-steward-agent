@@ -4,7 +4,14 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.artifacts import get_artifact, list_artifacts, list_artifacts_in_root, upsert_artifact
+from app.db.artifacts import (
+    get_artifact,
+    list_artifacts,
+    list_artifacts_in_root,
+    list_artifacts_named,
+    list_artifacts_with_hash,
+    upsert_artifact,
+)
 from app.db.rows import ArtifactRow
 
 
@@ -13,9 +20,11 @@ def make_row(**changes):
         id="6f1c2a9e-0b7d-4c1e-9a3f-2d5e8b7c4a10",
         root="/home/ana",
         relative_path="tools/backup.py",
+        name="backup.py",
         size=120,
         modified_at="2026-11-29T14:03:00+00:00",
         hash="ab12",
+        fingerprint=None,
         error=None,
         kind="script",
         language="Python",
@@ -87,3 +96,27 @@ def test_list_in_root_filters_by_root_and_status(engine):
 
     with Session(engine) as session:
         assert list_artifacts_in_root(session, "/home/ana", ["active"]) == [wanted]
+
+
+def test_list_with_hash_matches_hash_and_status(engine):
+    same = make_row(id="1", relative_path="a.py")
+    deleted = make_row(id="2", relative_path="b.py", status="deleted")
+    other = make_row(id="3", relative_path="c.py", hash="cd34")
+    upsert(engine, same, deleted, other)
+
+    with Session(engine) as session:
+        rows = list_artifacts_with_hash(session, "ab12", ["active"])
+
+    assert [row.id for row in rows] == ["1"]
+
+
+def test_list_named_matches_name_and_status(engine):
+    same = make_row(id="1", relative_path="a/run.py", name="run.py")
+    deleted = make_row(id="2", relative_path="b/run.py", name="run.py", status="deleted")
+    other = make_row(id="3", relative_path="a/train.py", name="train.py")
+    upsert(engine, same, deleted, other)
+
+    with Session(engine) as session:
+        rows = list_artifacts_named(session, "run.py", ["active"])
+
+    assert [row.id for row in rows] == ["1"]

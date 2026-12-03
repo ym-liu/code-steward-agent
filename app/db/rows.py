@@ -14,7 +14,12 @@ class ArtifactRow(Base):
 
     __tablename__ = "artifacts"
     # STRICT: SQLite rejects wrong types instead of storing them
-    __table_args__ = (Index("ix_artifacts_location", "root", "relative_path"), {"sqlite_strict": True})
+    __table_args__ = (
+        Index("ix_artifacts_location", "root", "relative_path"),
+        Index("ix_artifacts_name", "name"),
+        Index("ix_artifacts_hash", "hash"),
+        {"sqlite_strict": True},
+    )
 
     # Identity
     id: Mapped[str] = mapped_column(primary_key=True)  # UUID
@@ -22,11 +27,13 @@ class ArtifactRow(Base):
     # Location
     root: Mapped[str]
     relative_path: Mapped[str]
+    name: Mapped[str]  # file name in lowercase, to find variants
 
     # File on disk
     size: Mapped[int]
     modified_at: Mapped[str]  # ISO 8601 in UTC, e.g. "2026-11-29T14:03:00+00:00"
     hash: Mapped[str | None]
+    fingerprint: Mapped[int | None]
     error: Mapped[str | None]
 
     # Classification

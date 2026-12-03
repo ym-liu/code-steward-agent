@@ -71,11 +71,13 @@ app/
 │   ├── models/
 │   │   ├── agent.py     # AgentState, AgentStatus
 │   │   ├── artifact.py  # Artifact, its kinds and statuses
+│   │   ├── family.py    # Family, FamilyMember, FamilyRelation
 │   │   ├── log.py       # LogEntry, LogLevel
 │   │   ├── scan.py      # ScanRun, ScanCounts, its triggers and statuses, FoundFile
 │   │   └── settings.py  # Settings: config values the services run with
 │   ├── agent.py         # the service loop
 │   ├── errors.py        # service errors, e.g. AgentStateError
+│   ├── families.py      # finds an artifact's copies and variants
 │   ├── repositories/
 │   │   ├── artifacts.py # ArtifactRepository: saves and loads artifacts, converts rows
 │   │   ├── scan_runs.py # ScanRunRepository: same for scan runs
@@ -89,6 +91,7 @@ app/
 │       ├── scope.py     # should this path be scanned?
 │       ├── classify.py  # what kind of file is this?
 │       ├── sensitive.py # may it hold secrets?
+│       ├── families.py  # fingerprints, duplicate or variant, mainline
 │       ├── lifecycle.py # artifact status changes, see states.md
 │       ├── identity.py  # is this the same file as before?
 │       └── settings.py  # what did a config reload change?
