@@ -56,6 +56,7 @@ def prepare_workspace(workspace: Path) -> Path:
         "watched_folders": [watched.as_posix()],
         "database_path": (workspace / "kamaji.sqlite3").as_posix(),
         "log_path": (workspace / "kamaji.log").as_posix(),
+        "library_path": (workspace / "library").as_posix(),
         "watcher_batch": {"max_paths": 1000, "quiet_seconds": 1, "max_wait_seconds": 5},
     }
     config_path = workspace / "config.yaml"
@@ -95,7 +96,13 @@ def walk_through(client: httpx2.Client, watched: Path) -> None:
     updated = _get(client, f"/artifacts/{helpers['id']}")
     print(f"  Saved: {helpers['size']} -> {updated['size']} bytes, still {updated['kind']}")
 
-    _title("6. Everything the agent did is in the log")
+    _title("6. A plan says where each file would go in the library. Nothing is copied yet")
+    client.post("/library/plan").raise_for_status()
+    for file in _get(client, "/library/plan")["items"]:
+        where = file["target"] or "skip: " + file["reason"].replace(f"{watched}{os.sep}", "")
+        print(f"  {Path(file['source']).relative_to(watched).as_posix():<26} {where}")
+
+    _title("7. Everything the agent did is in the log")
     for entry in reversed(_get(client, "/logs", limit=5)["items"]):
         print(f"  {entry['level']:<7} {entry['message']}")
 

@@ -1,9 +1,12 @@
 import hashlib
+from collections import defaultdict
+from itertools import combinations
 from pathlib import Path
 
 from app.services.models.artifact import Artifact
 from app.services.models.family import Family, FamilyMember, FamilyRelation
 from app.services.rules.classify import decode_text
+from app.services.rules.groups import find_groups
 
 FINGERPRINT_BITS = 63  # not 64, so it fits a signed SQLite INTEGER
 MAX_VARIANT_DISTANCE = 10  # bits that differ. Edited copies differ by about 1 to 9, unrelated files by 18+
@@ -59,6 +62,26 @@ def build_family(members: list[Artifact]) -> Family:
     for artifact in sorted(variants, key=_location):
         family_members.append(FamilyMember(artifact=artifact, relation=FamilyRelation.VARIANT))
     return Family(members=family_members)
+
+
+def group_families(artifacts: list[Artifact]) -> list[Family]:
+    """Splits artifacts into families: copies and variants, and theirs. A file with neither is a family of one."""
+    by_id = {artifact.id: artifact for artifact in artifacts}
+    by_hash = defaultdict(list)
+    by_name = defaultdict(list)
+    for artifact in artifacts:
+        if artifact.hash is not None:
+            by_hash[artifact.hash].append(artifact.id)
+        by_name[artifact.relative_path.name.lower(), artifact.kind].append(artifact)
+
+    links = []
+    for ids in by_hash.values():
+        links += [(ids[0], other) for other in ids[1:]]
+    for named in by_name.values():
+        links += [(a.id, b.id) for a, b in combinations(named, 2) if is_variant(a, b)]
+
+    groups = find_groups(by_id, links)
+    return [build_family([by_id[artifact_id] for artifact_id in group]) for group in groups]
 
 
 def _location(artifact: Artifact) -> tuple[Path, Path]:

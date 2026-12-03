@@ -8,6 +8,7 @@ from app.services.explainer import Explainer
 from app.services.families import FamilyFinder
 from app.services.logs import LogReader
 from app.services.models.settings import SettingsChanges
+from app.services.planner import Planner
 from app.services.repositories.artifacts import ArtifactRepository
 
 
@@ -31,6 +32,10 @@ def _get_log_reader(request: Request) -> LogReader:
     return request.app.state.log_reader
 
 
+def _get_planner(request: Request) -> Planner:
+    return request.app.state.planner
+
+
 def _get_reload_config(request: Request) -> Callable[[], SettingsChanges]:
     return request.app.state.reload_config
 
@@ -40,4 +45,5 @@ ArtifactRepositoryDep = Annotated[ArtifactRepository, Depends(_get_artifact_repo
 ExplainerDep = Annotated[Explainer, Depends(_get_explainer)]
 FamilyFinderDep = Annotated[FamilyFinder, Depends(_get_family_finder)]
 LogReaderDep = Annotated[LogReader, Depends(_get_log_reader)]
+PlannerDep = Annotated[Planner, Depends(_get_planner)]
 ReloadConfigDep = Annotated[Callable[[], SettingsChanges], Depends(_get_reload_config)]

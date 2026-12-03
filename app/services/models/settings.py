@@ -44,6 +44,7 @@ class Settings:
     watcher_batch: BatchLimits
 
     # Organizing
+    library_path: Path  # where copies go, also in deny_paths
     topics: list[Topic] = field(default_factory=list)  # "other" is added after them
     ai: AISettings | None = None  # None: AI is off
 

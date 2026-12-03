@@ -38,6 +38,7 @@ def make_settings(watched, ignore=(".git/",), max_file_size=1000):
     return Settings(
         watched_folders=[watched],
         deny_paths=[],
+        library_path=watched.parent / "library",
         ignore=list(ignore),
         max_file_size=max_file_size,
         full_scan_interval=timedelta(days=30),

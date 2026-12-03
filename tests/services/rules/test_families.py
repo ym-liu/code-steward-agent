@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.services.models.artifact import Artifact, ArtifactKind
 from app.services.models.family import FamilyRelation
-from app.services.rules.families import build_family, fingerprint, is_duplicate, is_variant
+from app.services.rules.families import build_family, fingerprint, group_families, is_duplicate, is_variant
 
 NOW = datetime(2026, 11, 29, 14, 3, tzinfo=UTC)
 SCRIPT = "\n".join(f"step_{number} = run('task {number}')" for number in range(20)).encode()
@@ -83,3 +83,15 @@ def test_copies_of_the_mainline_are_duplicates():
     family = build_family([copy, mainline])
 
     assert [member.relation for member in family.members] == [FamilyRelation.MAINLINE, FamilyRelation.DUPLICATE]
+
+
+def test_group_families_joins_copies_variants_and_theirs():
+    original = make_artifact("a/report.py", modified_at=NOW + timedelta(days=1))
+    copy = make_artifact("b/report_copy.py")
+    edit = make_artifact("c/report.py", edited(SCRIPT, 3))
+    other = make_artifact("d/other.py", b"print('something else entirely')")
+
+    families = group_families([original, copy, edit, other])
+
+    by_mainline = {family.mainline.id: [member.artifact.id for member in family.members] for family in families}
+    assert by_mainline == {original.id: [original.id, copy.id, edit.id], other.id: [other.id]}

@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.services.errors import AgentStateError, InvalidConfigError, OutOfScopeError
+from app.services.errors import AgentStateError, InvalidConfigError, InvalidLibraryError, OutOfScopeError
 
 
 def add_error_handlers(app: FastAPI) -> None:
@@ -19,3 +19,7 @@ def add_error_handlers(app: FastAPI) -> None:
     def handle_out_of_scope_error(_request: Request, error: OutOfScopeError) -> JSONResponse:
         detail = {"message": str(error), "paths": [str(path) for path in error.paths]}
         return JSONResponse({"detail": detail}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+    @app.exception_handler(InvalidLibraryError)
+    def handle_invalid_library_error(_request: Request, error: InvalidLibraryError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status.HTTP_409_CONFLICT)

@@ -60,4 +60,4 @@ flowchart TB
 - **Service loop**: writes artifacts and scan runs, and is the only thing that scans. Runs at idle CPU and disk priority.
 - **Explainer thread**: writes AI explanations, one file at a time, only while the computer is idle. Starts and stops with the loop.
 - **Watcher thread**: drops ignored events and queues the rest. Never scans, never touches the DB.
-- **API thread**: reads the DB through services, sends scan requests and new settings, starts and stops the loop.
+- **API thread**: reads the DB through services, builds library plans, sends scan requests and new settings, starts and stops the loop.

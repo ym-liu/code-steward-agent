@@ -44,9 +44,11 @@ class ArtifactRepository:
                 return None
             return to_artifact(row)
 
-    def list_all(self) -> list[Artifact]:
+    def list_all(self, statuses: list[ArtifactStatus] | None = None) -> list[Artifact]:
+        """With any of `statuses`, or every status if `None`."""
+        filters = ArtifactRowFilters(statuses=None if statuses is None else [status.value for status in statuses])
         with Session(self._engine) as session:
-            return [to_artifact(row) for row in list_artifacts(session)]
+            return [to_artifact(row) for row in list_artifacts(session, filters)]
 
     def list_page(self, filters: ArtifactFilters, *, limit: int, offset: int) -> tuple[list[Artifact], int]:
         """One page of matching artifacts, sorted by location, plus how many match in total."""

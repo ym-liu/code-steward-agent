@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import yaml
 from pathspec import GitIgnoreSpec
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
 def _require_full_path(path: Path) -> Path:
@@ -65,7 +65,7 @@ class TopicConfig(BaseModel):
 
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")  # the library folder, e.g. data-processing
     description: str = Field(min_length=1)
-    hints: list[str] = []  # lowercase words in file names or code, used without AI
+    hints: list[Annotated[str, Field(pattern=r"^[a-z0-9]+$")]] = []  # words in file names or code, without AI
 
 
 class AIConfig(BaseModel):
@@ -135,6 +135,7 @@ class Config(BaseModel):
     log_path: FullPath = Path.home() / ".code-kamaji" / "kamaji.log"
 
     # Organizing
+    library_path: FullPath = Path.home() / "code-kamaji-library"  # never scanned, even inside a watched folder
     topics: Annotated[list[TopicConfig], AfterValidator(_require_unique_topics)] = DEFAULT_TOPICS
     ai: AIConfig = AIConfig()
 
@@ -143,6 +144,13 @@ class Config(BaseModel):
 
     # Testing
     allow_fake_events: bool = False
+
+    @model_validator(mode="after")
+    def _require_watched_folders_outside_library(self) -> "Config":
+        for folder in self.watched_folders:
+            if folder.is_relative_to(self.library_path):
+                raise ValueError(f"watched folder {folder} is inside library_path, which is never scanned")
+        return self
 
 
 def load_config(path: Path) -> Config:

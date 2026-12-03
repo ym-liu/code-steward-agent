@@ -20,7 +20,7 @@ flowchart TB
 
 ## Rules
 
-- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops the agent (which runs the watcher), builds the app. On `POST /config/reload` it re-reads the config and hands the agent new `Settings`.
+- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops the agent (which runs the watcher), builds the app. On `POST /config/reload` it re-reads the config and hands the agent and planner new `Settings`.
 - **`core/config.py`**: only `main.py` uses it.
 - **`api/`**: routes call services. Never touches the DB or integrations.
 - **`services/`**: business logic only. Gets the DB, integrations and the settings it needs from `main.py`.
@@ -56,6 +56,7 @@ app/
 │   │   ├── artifacts.py    # /artifacts
 │   │   ├── config.py       # /config/reload
 │   │   ├── events.py       # /events: fake file changes, for testing
+│   │   ├── library.py      # /library/plan
 │   │   ├── scans.py        # /scans
 │   │   ├── system.py       # /system/health, /system/status, /system/start, /system/stop
 │   │   └── logs.py         # /logs
@@ -64,6 +65,7 @@ app/
 │       ├── explanations.py # ExplanationResponse
 │       ├── config.py       # ConfigReloadResponse
 │       ├── events.py       # fake file changes
+│       ├── library.py      # PlanResponse, PlannedFileResponse
 │       ├── paths.py        # FullPath, shared by requests
 │       ├── scans.py        # scan requests, ScanRunResponse
 │       ├── system.py       # HealthResponse, StatusResponse
@@ -74,6 +76,7 @@ app/
 │   │   ├── artifact.py     # Artifact, its kinds and statuses
 │   │   ├── explanation.py  # Explanation, Answer, the explainer's status
 │   │   ├── family.py       # Family, FamilyMember, FamilyRelation
+│   │   ├── library.py      # Unit, ManifestEntry, Plan, PlannedFile
 │   │   ├── log.py          # LogEntry, LogLevel
 │   │   ├── scan.py         # ScanRun, ScanCounts, its triggers and statuses, FoundFile
 │   │   └── settings.py     # Settings: config values the services run with
@@ -81,9 +84,11 @@ app/
 │   ├── errors.py           # service errors, e.g. AgentStateError
 │   ├── explainer.py        # AI explanations, one file at a time while idle
 │   ├── families.py         # finds an artifact's copies and variants
+│   ├── planner.py          # library plans: which files go where, and why
 │   ├── repositories/
 │   │   ├── artifacts.py    # ArtifactRepository: saves and loads artifacts, converts rows
 │   │   ├── explanations.py # ExplanationRepository, and which files still need one
+│   │   ├── library.py      # LibraryRepository: the library's manifest and files
 │   │   ├── scan_runs.py    # ScanRunRepository: same for scan runs
 │   │   └── times.py        # time format shared by the repositories
 │   ├── inbox.py            # scan requests and batches of changed paths
@@ -97,7 +102,10 @@ app/
 │       ├── sensitive.py    # may it hold secrets?
 │       ├── redact.py       # hides secrets before the AI sees a file
 │       ├── explanations.py # which files, prompt, answer checks
-│       ├── topics.py       # library topics, plus "other"
+│       ├── topics.py       # library topics, plus "other", and choosing one
+│       ├── units.py        # projects, and loose files with what they run or import
+│       ├── plan.py         # skips copies, places units: copy, update, keep, skip
+│       ├── groups.py       # joins linked items into groups
 │       ├── families.py     # fingerprints, duplicate or variant, mainline
 │       ├── lifecycle.py    # artifact status changes, see states.md
 │       ├── identity.py     # is this the same file as before?
@@ -114,6 +122,7 @@ app/
     ├── log_file.py         # JSON Lines log file: writes, rotates, reads
     ├── watcher.py          # OS file events via watchdog
     ├── system.py           # CPU, memory, battery via psutil
+    ├── library.py          # the library folder: manifest, files
     ├── ai/
     │   └── ollama.py       # local AI model over HTTP, can stop mid-answer
     └── git/                # later: versioning the organized library

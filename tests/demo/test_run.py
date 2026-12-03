@@ -15,3 +15,4 @@ def test_demo_walks_through_without_errors(tmp_path, monkeypatch, capsys):
     assert "deploy.sh                  script" in output
     assert "archive/report.py          variant" in output
     assert "backup/report_copy.py      duplicate" in output
+    assert "run_report.bat             data-processing/run_report/run_report.bat" in output

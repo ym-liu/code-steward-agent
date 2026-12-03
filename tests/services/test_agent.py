@@ -29,6 +29,7 @@ def make_settings(**changes):
     settings = Settings(
         watched_folders=[HOME],
         deny_paths=[],
+        library_path=HOME / "library",
         ignore=[],
         max_file_size=1000,
         full_scan_interval=DAY,

@@ -99,6 +99,7 @@ def make_explainer(explanations):
         settings = Settings(
             watched_folders=[],
             deny_paths=[],
+            library_path=Path("library"),
             ignore=[],
             max_file_size=10**6,
             full_scan_interval=timedelta(days=30),

@@ -7,6 +7,7 @@ A local background agent that finds and organizes scripts and other code artifac
 - **Flags secrets**: `.env`, keys and passwords are marked sensitive
 - **Groups copies**: exact copies and edited copies of a file form a family, with one mainline
 - **Explains scripts** (optional): a local AI model says what each script does, only while your computer is idle
+- **Plans a library**: where copies of your code would go, sorted by topic, with projects kept whole and copies skipped
 
 ## Stack
 
@@ -65,7 +66,7 @@ See Code Kamaji work on a small set of files in [`demo/files/`](demo/files), wit
 uv run python -m demo.run
 ```
 
-It copies the files to a temp folder, starts the server, and walks through the scan, kinds, sensitive files, a family and a live edit. The server keeps running for `/docs` until Ctrl+C.
+It copies the files to a temp folder, starts the server, and walks through the scan, kinds, sensitive files, a family, a live edit and a library plan. The server keeps running for `/docs` until Ctrl+C.
 
 ## AI explanations (optional)
 
@@ -96,6 +97,7 @@ Then open:
 - http://localhost:8000/system/status: is the agent running, and how did the last scan go
 - http://localhost:8000/artifacts: the files Code Kamaji tracks, with filters, e.g. `?kind=script&sensitive=false`
 - http://localhost:8000/artifacts/{id}: one file and its family (copies and edited copies)
+- http://localhost:8000/library/plan: where each file would go in the library, after `POST /library/plan`
 - http://localhost:8000/logs: what Code Kamaji did, newest first (also in `~/.code-kamaji/kamaji.log`)
 - http://localhost:8000/docs: interactive docs to try every endpoint
 

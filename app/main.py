@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from sqlalchemy import Engine
 
 from app.api.errors import add_error_handlers
-from app.api.routes import artifacts, config, events, logs, scans, system
+from app.api.routes import artifacts, config, events, library, logs, scans, system
 from app.core.config import Config, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
@@ -24,6 +24,7 @@ from app.services.families import FamilyFinder
 from app.services.inbox import Inbox
 from app.services.logs import LogReader
 from app.services.models.settings import AISettings, BatchLimits, Settings, SettingsChanges, Topic
+from app.services.planner import Planner
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.explanations import ExplanationRepository
 from app.services.repositories.scan_runs import ScanRunRepository
@@ -48,15 +49,17 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
         app.state.family_finder = FamilyFinder(app.state.artifact_repository)
         app.state.log_reader = LogReader(startup_config.log_path)
         settings = _to_settings(startup_config)
+        explanations = ExplanationRepository(engine)
+        app.state.planner = Planner(app.state.artifact_repository, explanations, settings)
         app.state.explainer = Explainer(
-            explanations=ExplanationRepository(engine),
+            explanations=explanations,
             connect=OllamaClient,
             monitor=SystemMonitor(),
             settings=settings,
         )
         agent = _build_agent(settings, engine, app.state.artifact_repository, [app.state.explainer])
         app.state.agent = agent
-        app.state.reload_config = partial(_reload_config, config_path, startup_config, agent)
+        app.state.reload_config = partial(_reload_config, config_path, startup_config, agent, app.state.planner)
         agent.start()
         try:
             yield
@@ -73,6 +76,7 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
     app.include_router(config.router)
     if startup_config.allow_fake_events:
         app.include_router(events.router)
+    app.include_router(library.router)
     app.include_router(logs.router)
     app.include_router(scans.router)
     app.include_router(system.router)
@@ -86,14 +90,16 @@ def _build_agent(settings: Settings, engine: Engine, artifacts: ArtifactReposito
     return Agent(scanner=scanner, inbox=inbox, watcher=watcher, settings=settings, workers=workers)
 
 
-def _reload_config(path: Path, startup_config: Config, agent: Agent) -> SettingsChanges:
-    """Re-read config.yaml and hand the agent the new settings. The DB only changes on a restart."""
+def _reload_config(path: Path, startup_config: Config, agent: Agent, planner: Planner) -> SettingsChanges:
+    """Re-read config.yaml and hand the agent and planner the new settings. The DB only changes on a restart."""
     try:
         new_config = load_config(path)
     except (OSError, ValueError) as error:
         raise InvalidConfigError(str(error)) from error
     restart_required = [name for name in RESTART_SETTINGS if getattr(new_config, name) != getattr(startup_config, name)]
-    changes = agent.update_settings(_to_settings(new_config), restart_required=restart_required)
+    settings = _to_settings(new_config)
+    changes = agent.update_settings(settings, restart_required=restart_required)
+    planner.use_settings(settings)
     logger.info("Config reloaded, changed: %s", ", ".join(changes.changed + restart_required) or "nothing")
     return changes
 
@@ -101,7 +107,7 @@ def _reload_config(path: Path, startup_config: Config, agent: Agent) -> Settings
 def _to_settings(config: Config) -> Settings:
     return Settings(
         watched_folders=config.watched_folders,
-        deny_paths=config.deny_paths,
+        deny_paths=[*config.deny_paths, config.library_path],
         ignore=config.ignore,
         max_file_size=config.max_file_size_mb * 1024 * 1024,
         full_scan_interval=timedelta(days=config.full_scan_interval_days),
@@ -110,6 +116,7 @@ def _to_settings(config: Config) -> Settings:
             quiet=timedelta(seconds=config.watcher_batch.quiet_seconds),
             max_wait=timedelta(seconds=config.watcher_batch.max_wait_seconds),
         ),
+        library_path=config.library_path,
         topics=[Topic(id=topic.id, description=topic.description, hints=topic.hints) for topic in config.topics],
         ai=_to_ai_settings(config) if config.ai.enabled else None,
     )

@@ -28,8 +28,12 @@ watcher_batch:
   quiet_seconds: 2
   max_wait_seconds: 30
 
+# The organized library: copies of your code, sorted by topic, in a git repo. Your files are never moved.
+# It's never scanned, even inside a watched folder.
+library_path: ~/code-kamaji-library
+
 # Library topics: each is a folder for files about one subject. "other" is always added after them.
-# hints: lowercase words in file names or code that suggest the topic, used when AI is off.
+# hints: lowercase words (letters and digits) in file names or code that suggest the topic, used without AI.
 # Leave this out to use the default topics: machine-learning, data-processing, web-and-network,
 # file-automation, setup-and-deployment, developer-tools, exercises.
 # topics:

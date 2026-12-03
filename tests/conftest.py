@@ -23,6 +23,7 @@ def write_config(tmp_path, watched):
             "watched_folders": [watched.as_posix()],
             "database_path": (tmp_path / "kamaji.sqlite3").as_posix(),
             "log_path": (tmp_path / "kamaji.log").as_posix(),
+            "library_path": (tmp_path / "library").as_posix(),
         }
         path.write_text(yaml.safe_dump(defaults | settings), encoding="utf-8")
         return path

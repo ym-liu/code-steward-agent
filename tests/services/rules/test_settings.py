@@ -10,6 +10,7 @@ TOOLS = Path("/home/ana/tools")
 SETTINGS = Settings(
     watched_folders=[HOME],
     deny_paths=[],
+    library_path=HOME / "library",
     ignore=[],
     max_file_size=1000,
     full_scan_interval=timedelta(days=1),

@@ -23,3 +23,7 @@ class OutOfScopeError(Exception):
     def __init__(self, paths: list[Path]) -> None:
         super().__init__("Paths out of scope")
         self.paths = paths
+
+
+class InvalidLibraryError(Exception):
+    """The library folder can't be used as it is, e.g. its manifest was edited by hand."""

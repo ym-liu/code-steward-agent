@@ -54,6 +54,22 @@ classDiagram
         error
     }
 
+    class Unit {
+        kind
+        name
+        folder
+        members
+    }
+
+    class PlannedFile {
+        source
+        action
+        reason
+        target
+        topic
+        topic_source
+    }
+
     class ScanRun {
         id
         trigger
@@ -108,6 +124,8 @@ classDiagram
     Family "*" --> "1..*" Artifact : groups
     Family --> FamilyRelation
     Artifact "*" --> "0..1" Explanation : same hash
+    Unit "*" --> "1..*" Artifact : copied together
+    PlannedFile "*" --> "1" Artifact : plans
     Artifact --> ArtifactKind
     Artifact --> ArtifactStatus
     ScanRun --> ScanTrigger
@@ -123,6 +141,8 @@ classDiagram
 | Artifact    | One tracked file. Keeps its `id` through edits and renames                  |
 | Family      | Copies of the same file: one mainline (main version) + duplicates, variants |
 | Explanation | What a local AI says a script does. One per content, so copies share it     |
+| Unit        | Files copied together: a project, or a loose file with what it runs         |
+| PlannedFile | Where a file would go in the library, and whether to copy it                |
 | ScanRun     | One full or requested scan: trigger, outcome, timing, change counts         |
 
 ## Fields
@@ -163,9 +183,15 @@ classDiagram
   - **`variant`**: same name and kind, `fingerprint` at most 10 bits apart, e.g. an edited copy.
   - **`mainline`**: the newest `modified_at`, likely the copy in use.
   - Members link through each other, e.g. a variant of a renamed copy joins too.
+- **Unit**: built on request for a library plan, never saved.
+  - **`project`**: the highest folder with a project file, e.g. `pyproject.toml`, `package.json` or a README. Copied whole, layout kept. The watched folder itself never counts.
+  - **`files`**: a loose script, wrapper or source file, plus the loose files it names: what it runs, what it imports.
+- **PlannedFile**: one per unit member, in a plan kept in memory until the next `POST /library/plan`.
+  - **`topic`**: the library folder. The most common topic in the AI's explanations, else the topic with the most hints in names and code, else `other`. `topic_source` says which.
+  - **`target`**: `<topic>/<unit name>/<path in the unit>`, or `<topic>/<file name>` for a single file. Taken names get `-2`, `-3`. Once copied, a file keeps its place, even if its topic changes.
+  - **`skip`**: sensitive, too big, a copy of a project or file that is copied, an older version of a loose file, or a library copy you edited or deleted.
 
 ## Not in the model
 
 - **Inbox items** (scan requests, event batches): short-lived, never saved.
 - **Old file versions**: kept by git in the organized library (later).
-- **Project** (later): files that work together, e.g. a repo. Groups artifacts, since a family's copies can span projects.
