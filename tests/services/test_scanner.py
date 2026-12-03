@@ -6,11 +6,12 @@ from threading import Event
 import pytest
 
 from app.integrations.filesystem import walk_files
-from app.services.models.artifact import ArtifactStatus
+from app.services.models.artifact import ArtifactKind, ArtifactStatus
 from app.services.models.scan import ScanRun, ScanStatus, ScanTrigger
 from app.services.models.settings import BatchLimits, Settings
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
+from app.services.rules.classify import CLASSIFIER_VERSION
 from app.services.scanner import Scanner
 
 
@@ -318,6 +319,52 @@ def test_find_out_of_scope_names_bad_paths(scanner, watched, tmp_path):
     outside = tmp_path / "elsewhere.py"
 
     assert scanner.find_out_of_scope([watched / "backup.py", ignored, outside]) == [ignored, outside]
+
+
+# Classification
+
+
+def test_new_file_is_classified(scanner, artifacts, watched):
+    write(watched / "train.py", "if __name__ == '__main__':\n    print('hi')\n")
+
+    scan(scanner)
+
+    artifact = by_path(artifacts)["train.py"]
+    assert (artifact.kind, artifact.language) == (ArtifactKind.SCRIPT, "Python")
+    assert artifact.classifier_version == CLASSIFIER_VERSION
+
+
+def test_modified_file_is_classified_again(scanner, artifacts, watched):
+    path = write(watched / "tool.py", "def add(a, b):\n    return a + b\n")
+    scan(scanner)
+    write(path, "PASSWORD = 'hunter2hunter2'\n")
+    os.utime(path, (1, 1))  # a new modified_at, so it isn't skipped as unchanged
+
+    scan(scanner)
+
+    assert by_path(artifacts)["tool.py"].sensitive_reason == "contains a password or key"
+
+
+def test_file_classified_by_older_rules_is_classified_again(scanner, artifacts, watched):
+    write(watched / "notes.md", "# Notes\n")
+    scan(scanner)
+    artifact = by_path(artifacts)["notes.md"]
+    artifact.classifier_version = 0
+    artifacts.save(artifact)
+
+    scan(scanner)
+
+    assert by_path(artifacts)["notes.md"].classifier_version == CLASSIFIER_VERSION
+
+
+def test_renamed_file_gets_the_kind_of_its_new_name(scanner, artifacts, watched):
+    old = write(watched / "notes.txt", "unique notes")
+    scan(scanner)
+    old.rename(watched / "settings.yaml")
+
+    scan(scanner)
+
+    assert by_path(artifacts)["settings.yaml"].kind == ArtifactKind.CONFIG
 
 
 # Watcher batches

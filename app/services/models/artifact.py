@@ -26,6 +26,17 @@ class ArtifactStatus(StrEnum):
 NOT_DELETED = [ArtifactStatus.ACTIVE, ArtifactStatus.MISSING, ArtifactStatus.UNTRACKED]
 
 
+@dataclass(frozen=True, kw_only=True)
+class ArtifactFilters:
+    """Which artifacts to list. `None` matches everything."""
+
+    statuses: list[ArtifactStatus] = field(default_factory=lambda: list(NOT_DELETED))
+    kind: ArtifactKind | None = None
+    language: str | None = None
+    sensitive: bool | None = None
+    path_contains: str | None = None  # any case, in the path inside the watched folder
+
+
 @dataclass(kw_only=True)
 class Artifact:
     # Identity
@@ -41,9 +52,13 @@ class Artifact:
     hash: str | None = None  # None for files over the size limit
     error: str | None = None  # None if no error
 
-    # Classification
+    # Classification, see rules/classify.py
     kind: ArtifactKind = ArtifactKind.UNKNOWN
-    classifier_version: int = 0
+    language: str | None = None  # for code, e.g. Python
+    confidence: float = 0
+    reasons: list[str] = field(default_factory=list)  # why it got its kind
+    sensitive_reason: str | None = None  # why it may hold secrets, None if it doesn't
+    classifier_version: int = 0  # 0: not classified yet
 
     # Lifecycle
     status: ArtifactStatus = ArtifactStatus.ACTIVE

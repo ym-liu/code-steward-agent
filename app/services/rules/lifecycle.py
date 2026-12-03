@@ -3,6 +3,7 @@ from pathlib import Path
 
 from app.services.models.artifact import Artifact, ArtifactStatus
 from app.services.models.scan import FoundFile
+from app.services.rules.classify import CLASSIFIER_VERSION, Classification
 
 
 def new_artifact(root: Path, found: FoundFile) -> Artifact:
@@ -54,3 +55,12 @@ def move(artifact: Artifact, found: FoundFile) -> None:
 def set_status(artifact: Artifact, status: ArtifactStatus) -> None:
     artifact.status = status
     artifact.status_changed_at = datetime.now(UTC)
+
+
+def set_classification(artifact: Artifact, classification: Classification) -> None:
+    artifact.kind = classification.kind
+    artifact.language = classification.language
+    artifact.confidence = classification.confidence
+    artifact.reasons = list(classification.reasons)
+    artifact.sensitive_reason = classification.sensitive_reason
+    artifact.classifier_version = CLASSIFIER_VERSION

@@ -52,6 +52,12 @@ def stat_file(path: Path) -> FileStat:
     return FileStat(size=stat.st_size, modified_at=datetime.fromtimestamp(stat.st_mtime, UTC))
 
 
+def read_head(path: Path, size: int) -> bytes:
+    """The first `size` bytes, or the whole file if it's smaller."""
+    with path.open("rb") as file:
+        return file.read(size)
+
+
 def hash_file(path: Path) -> str:
     """SHA-256 of the content, read in chunks."""
     with path.open("rb") as file:

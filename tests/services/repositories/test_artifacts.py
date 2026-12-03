@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
+from app.services.models.artifact import Artifact, ArtifactFilters, ArtifactKind, ArtifactStatus
 from app.services.repositories.artifacts import ArtifactRepository
 
 NOW = datetime(2026, 11, 29, 14, 3, tzinfo=UTC)
@@ -103,3 +103,30 @@ def test_list_under_root_returns_the_whole_root(repository):
     repository.save_all(artifacts)
 
     assert repository.list_under(HOME, [HOME], [ArtifactStatus.ACTIVE]) == artifacts
+
+
+def test_classification_comes_back_the_same(repository):
+    artifact = make_artifact(language="Python", confidence=0.8, reasons=["extension .py"], sensitive_reason="x")
+
+    repository.save(artifact)
+
+    assert repository.get(artifact.id) == artifact
+
+
+def test_list_page_filters(repository):
+    script = make_artifact(relative_path=Path("Tools") / "train.py", kind=ArtifactKind.SCRIPT, language="Python")
+    secret = make_artifact(relative_path=Path(".env"), kind=ArtifactKind.CONFIG, sensitive_reason="secret file name")
+    deleted = make_artifact(relative_path=Path("old.py"), language="Python", status=ArtifactStatus.DELETED)
+    repository.save_all([script, secret, deleted])
+
+    def ids(**filters):
+        items, total = repository.list_page(ArtifactFilters(**filters), limit=10, offset=0)
+        assert total == len(items)
+        return {artifact.id for artifact in items}
+
+    assert ids(language="python") == {script.id}
+    assert ids(sensitive=True) == {secret.id}
+    assert ids(sensitive=False) == {script.id}
+    assert ids(path_contains="tools") == {script.id}
+    assert ids(kind=ArtifactKind.CONFIG) == {secret.id}
+    assert ids(statuses=[ArtifactStatus.DELETED]) == {deleted.id}

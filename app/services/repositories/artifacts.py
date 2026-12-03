@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from uuid import UUID
@@ -6,6 +7,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.db.artifacts import (
+    ArtifactRowFilters,
     count_artifacts,
     get_artifact,
     list_artifacts,
@@ -14,7 +16,7 @@ from app.db.artifacts import (
     upsert_artifact,
 )
 from app.db.rows import ArtifactRow
-from app.services.models.artifact import Artifact, ArtifactKind, ArtifactStatus
+from app.services.models.artifact import Artifact, ArtifactFilters, ArtifactKind, ArtifactStatus
 from app.services.repositories.times import format_time, parse_time
 
 
@@ -44,15 +46,18 @@ class ArtifactRepository:
         with Session(self._engine) as session:
             return [_to_artifact(row) for row in list_artifacts(session)]
 
-    def list_page(
-        self, *, statuses: list[ArtifactStatus], kind: ArtifactKind | None, limit: int, offset: int
-    ) -> tuple[list[Artifact], int]:
+    def list_page(self, filters: ArtifactFilters, *, limit: int, offset: int) -> tuple[list[Artifact], int]:
         """One page of matching artifacts, sorted by location, plus how many match in total."""
-        status_values = [status.value for status in statuses]
-        kind_value = kind.value if kind else None
+        row_filters = ArtifactRowFilters(
+            statuses=[status.value for status in filters.statuses],
+            kind=filters.kind.value if filters.kind else None,
+            language=filters.language,
+            sensitive=filters.sensitive,
+            path_contains=filters.path_contains,
+        )
         with Session(self._engine) as session:
-            rows = list_artifacts(session, statuses=status_values, kind=kind_value, limit=limit, offset=offset)
-            total = count_artifacts(session, statuses=status_values, kind=kind_value)
+            rows = list_artifacts(session, row_filters, limit=limit, offset=offset)
+            total = count_artifacts(session, row_filters)
             return [_to_artifact(row) for row in rows], total
 
     def list_in_root(self, root: Path, statuses: list[ArtifactStatus]) -> list[Artifact]:
@@ -84,6 +89,10 @@ def _to_row(artifact: Artifact) -> ArtifactRow:
         hash=artifact.hash,
         error=artifact.error,
         kind=artifact.kind.value,
+        language=artifact.language,
+        confidence=artifact.confidence,
+        reasons=json.dumps(artifact.reasons),
+        sensitive_reason=artifact.sensitive_reason,
         classifier_version=artifact.classifier_version,
         status=artifact.status.value,
         status_changed_at=format_time(artifact.status_changed_at),
@@ -101,6 +110,10 @@ def _to_artifact(row: ArtifactRow) -> Artifact:
         hash=row.hash,
         error=row.error,
         kind=ArtifactKind(row.kind),
+        language=row.language,
+        confidence=row.confidence,
+        reasons=json.loads(row.reasons),
+        sensitive_reason=row.sensitive_reason,
         classifier_version=row.classifier_version,
         status=ArtifactStatus(row.status),
         status_changed_at=parse_time(row.status_changed_at),

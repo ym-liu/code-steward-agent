@@ -1,10 +1,11 @@
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import ArtifactRepositoryDep
 from app.api.schemas.artifacts import ArtifactListResponse, ArtifactResponse
-from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactKind, ArtifactStatus
+from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactFilters, ArtifactKind, ArtifactStatus
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 
@@ -16,11 +17,29 @@ def list_artifacts(
         list[ArtifactStatus] | None, Query(description="Repeat for several. Default: all but deleted")
     ] = None,
     kind: ArtifactKind | None = None,
+    language: Annotated[str | None, Query(description="Any case, e.g. python")] = None,
+    sensitive: bool | None = None,
+    path_contains: Annotated[str | None, Query(description="Text in the path inside the watched folder")] = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ArtifactListResponse:
-    items, total = artifacts.list_page(statuses=status or NOT_DELETED, kind=kind, limit=limit, offset=offset)
+    filters = ArtifactFilters(
+        statuses=status or NOT_DELETED,
+        kind=kind,
+        language=language,
+        sensitive=sensitive,
+        path_contains=path_contains,
+    )
+    items, total = artifacts.list_page(filters, limit=limit, offset=offset)
     return ArtifactListResponse(items=[_to_response(artifact) for artifact in items], total=total)
+
+
+@router.get("/{artifact_id}", responses={404: {"description": "No artifact with this ID"}})
+def get_artifact(artifacts: ArtifactRepositoryDep, artifact_id: UUID) -> ArtifactResponse:
+    artifact = artifacts.get(artifact_id)
+    if artifact is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No artifact with ID {artifact_id}")
+    return _to_response(artifact)
 
 
 def _to_response(artifact: Artifact) -> ArtifactResponse:
@@ -33,6 +52,11 @@ def _to_response(artifact: Artifact) -> ArtifactResponse:
         hash=artifact.hash,
         error=artifact.error,
         kind=artifact.kind,
+        language=artifact.language,
+        confidence=artifact.confidence,
+        reasons=artifact.reasons,
+        sensitive=artifact.sensitive_reason is not None,
+        sensitive_reason=artifact.sensitive_reason,
         status=artifact.status,
         status_changed_at=artifact.status_changed_at,
         first_seen=artifact.first_seen,

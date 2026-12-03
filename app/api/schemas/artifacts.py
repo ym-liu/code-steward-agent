@@ -23,6 +23,11 @@ class ArtifactResponse(BaseModel):
 
     # Classification
     kind: ArtifactKind
+    language: str | None  # for code, e.g. Python
+    confidence: float  # 0 to 1
+    reasons: list[str]  # why it got its kind
+    sensitive: bool  # may hold secrets: never copied to the library or shown to AI
+    sensitive_reason: str | None
 
     # Lifecycle
     status: ArtifactStatus

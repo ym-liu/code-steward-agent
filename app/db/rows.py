@@ -1,11 +1,12 @@
 from typing import Any, ClassVar
 
-from sqlalchemy import Index, Text
+from sqlalchemy import REAL, Index, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
 
 
 class Base(MappedAsDataclass, DeclarativeBase, kw_only=True):
-    type_annotation_map: ClassVar[dict[Any, Any]] = {str: Text}  # STRICT tables accept TEXT, not VARCHAR
+    # STRICT tables accept TEXT and REAL, not VARCHAR and FLOAT
+    type_annotation_map: ClassVar[dict[Any, Any]] = {str: Text, float: REAL}
 
 
 class ArtifactRow(Base):
@@ -30,6 +31,10 @@ class ArtifactRow(Base):
 
     # Classification
     kind: Mapped[str]
+    language: Mapped[str | None]
+    confidence: Mapped[float]
+    reasons: Mapped[str]  # JSON list of text, e.g. '["extension .py"]'
+    sensitive_reason: Mapped[str | None]
     classifier_version: Mapped[int]
 
     # Lifecycle

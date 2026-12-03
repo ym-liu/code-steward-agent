@@ -14,7 +14,6 @@ Small things to come back to later.
 ## Identity and classifying
 
 - **File ID**: the OS gives every file an ID (inode on Linux/macOS) that survives renames. Store it to detect renames without reading the file.
-- **Sensitive files**: flag files with secrets, e.g. `.env`, `.pem`, `id_rsa`, so they're never copied to the library or sent to AI.
 - **Plugins per file type**: one small extractor per file type, so supporting a new type doesn't change the core.
 
 ## Decisions to keep

@@ -85,3 +85,19 @@ def test_new_file_shows_up_through_the_watcher(write_config, watched, monkeypatc
 
         wait_until(lambda: names(client.get("/artifacts")) == ["backup.py"])
         assert client.get("/system/status").json()["last_scan"]["trigger"] == "startup"  # no other scan ran
+
+
+def test_get_one_artifact(client, saved):
+    response = client.get(f"/artifacts/{saved[0].id}")
+
+    assert response.status_code == 200
+    assert response.json()["kind"] == "script"
+    assert response.json()["sensitive"] is False
+
+
+def test_unknown_artifact_is_not_found(client):
+    assert client.get("/artifacts/6f1c2a9e-0b7d-4c1e-9a3f-2d5e8b7c4a10").status_code == 404
+
+
+def test_filter_by_path(client, saved):
+    assert names(client.get("/artifacts", params={"path_contains": "B.MD"})) == ["b.md"]

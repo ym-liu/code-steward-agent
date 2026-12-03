@@ -18,6 +18,10 @@ classDiagram
         size
         modified_at
         kind
+        language
+        confidence
+        reasons
+        sensitive_reason
         classifier_version
         status
         status_changed_at
@@ -113,6 +117,9 @@ classDiagram
   - **`data`**: input or output files, e.g. `.csv`, `.json`.
   - **`documentation`**: notes and READMEs, e.g. `README.md`.
   - **`unknown`**: anything Code Kamaji can't classify yet.
+- **`language`**: for code, e.g. `Python`. `None` otherwise.
+- **`confidence` + `reasons`**: how sure the rules are (0 to 1) and why, e.g. `extension .py`, `has a main entry point`.
+- **`sensitive_reason`**: why the file may hold secrets, e.g. `secret file name`. `None` if it doesn't. Sensitive files are never copied to the library or sent to AI. Config files are sensitive by default.
 - **`classifier_version`**: version of the rules that set `kind`. Better rules only redo older results.
 - **`status`**: see [states](states.md).
 - **`Artifact.error`**: the current problem reading the file, e.g. permission denied. `None` if there is none. Not a state.

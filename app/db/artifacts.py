@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session
 
@@ -15,22 +17,28 @@ def get_artifact(session: Session, artifact_id: str) -> ArtifactRow | None:
     return session.get(ArtifactRow, artifact_id)
 
 
+@dataclass(frozen=True, kw_only=True)
+class ArtifactRowFilters:
+    """Filters left as `None` match everything."""
+
+    statuses: list[str] | None = None
+    kind: str | None = None
+    language: str | None = None
+    sensitive: bool | None = None
+    path_contains: str | None = None  # in relative_path, any case
+
+
 def list_artifacts(
-    session: Session,
-    *,
-    statuses: list[str] | None = None,
-    kind: str | None = None,
-    limit: int | None = None,
-    offset: int = 0,
+    session: Session, filters: ArtifactRowFilters | None = None, *, limit: int | None = None, offset: int = 0
 ) -> list[ArtifactRow]:
-    """Sorted by location. Filters left as `None` match everything."""
-    query = _filter(select(ArtifactRow), statuses, kind)
+    """Sorted by location."""
+    query = _filter(select(ArtifactRow), filters or ArtifactRowFilters())
     query = query.order_by(ArtifactRow.root, ArtifactRow.relative_path).limit(limit).offset(offset)
     return list(session.scalars(query))
 
 
-def count_artifacts(session: Session, *, statuses: list[str] | None = None, kind: str | None = None) -> int:
-    query = _filter(select(func.count()).select_from(ArtifactRow), statuses, kind)
+def count_artifacts(session: Session, filters: ArtifactRowFilters | None = None) -> int:
+    query = _filter(select(func.count()).select_from(ArtifactRow), filters or ArtifactRowFilters())
     return session.scalar(query) or 0
 
 
@@ -60,9 +68,16 @@ def list_artifacts_under(
     return rows
 
 
-def _filter(query: Select, statuses: list[str] | None, kind: str | None) -> Select:
-    if statuses is not None:
-        query = query.where(ArtifactRow.status.in_(statuses))
-    if kind is not None:
-        query = query.where(ArtifactRow.kind == kind)
+def _filter(query: Select, filters: ArtifactRowFilters) -> Select:
+    if filters.statuses is not None:
+        query = query.where(ArtifactRow.status.in_(filters.statuses))
+    if filters.kind is not None:
+        query = query.where(ArtifactRow.kind == filters.kind)
+    if filters.language is not None:
+        query = query.where(func.lower(ArtifactRow.language) == filters.language.lower())
+    if filters.sensitive is not None:
+        sensitive = ArtifactRow.sensitive_reason.is_not(None)
+        query = query.where(sensitive if filters.sensitive else ~sensitive)
+    if filters.path_contains is not None:
+        query = query.where(ArtifactRow.relative_path.icontains(filters.path_contains, autoescape=True))
     return query

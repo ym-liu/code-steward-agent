@@ -3,14 +3,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 
-from app.integrations.filesystem import FileStat, hash_file, is_gone, stat_file, walk_files
+from app.integrations.filesystem import FileStat, hash_file, is_gone, read_head, stat_file, walk_files
 from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactStatus
 from app.services.models.scan import FoundFile, ScanCounts, ScanRun, ScanStatus, ScanTrigger
 from app.services.models.settings import Settings
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.scan_runs import ScanRunRepository
+from app.services.rules.classify import CLASSIFIER_VERSION, HEAD_SIZE, classify
 from app.services.rules.identity import is_modified, match_moves
-from app.services.rules.lifecycle import apply_found, move, new_artifact, set_status
+from app.services.rules.lifecycle import apply_found, move, new_artifact, set_classification, set_status
 from app.services.rules.scope import is_in_scope
 
 SAVE_EVERY = 500  # changed artifacts per save, so a long scan shows progress
@@ -76,6 +77,20 @@ class Scanner:
 
     def find_out_of_scope(self, paths: list[Path]) -> list[Path]:
         return [path for path in paths if not self.is_in_scope(path, path.is_dir())]
+
+    def _create(self, root: Path, found: FoundFile) -> Artifact:
+        artifact = new_artifact(root, found)
+        self._classify(root / found.relative_path, artifact)
+        return artifact
+
+    def _classify(self, path: Path, artifact: Artifact) -> bool:
+        """Classify from the file's first bytes. `False` if it can't be read: the next scan tries again."""
+        try:
+            head = read_head(path, HEAD_SIZE)
+        except OSError:
+            return False
+        set_classification(artifact, classify(path, head))
+        return True
 
     def is_in_scope(self, path: Path, is_folder: bool) -> bool:
         """With the current settings. Also filters the watcher's events."""
@@ -168,14 +183,17 @@ class Scanner:
             if found is None:
                 counts.skipped += 1  # changed while hashing, the next scan picks it up
             elif artifact is not None:
-                if is_modified(artifact, found):
-                    counts.modified += 1
-                if apply_found(artifact, found):
+                modified = is_modified(artifact, found)
+                counts.modified += modified
+                changed = apply_found(artifact, found)
+                if modified or artifact.classifier_version != CLASSIFIER_VERSION:
+                    changed = self._classify(path, artifact) or changed
+                if changed:
                     buffer.add(artifact)
             elif found.hash in known_hashes:
                 possible_moves.append(found)  # can only be told apart from a copy once the walk is done
             else:
-                buffer.add(new_artifact(root, found))
+                buffer.add(self._create(root, found))
                 counts.created += 1
 
         counts.skipped += len(unreadable_folders)
@@ -205,13 +223,14 @@ class Scanner:
         moves = match_moves(vanished, possible_moves)
         for artifact, found in moves:
             move(artifact, found)
+            self._classify(root / found.relative_path, artifact)  # the new name can change the kind
             buffer.add(artifact)
             counts.moved += 1
 
         moved_paths = {found.relative_path for _, found in moves}
         for found in possible_moves:
             if found.relative_path not in moved_paths:
-                buffer.add(new_artifact(root, found))
+                buffer.add(self._create(root, found))
                 counts.created += 1
 
         moved_ids = {artifact.id for artifact, _ in moves}

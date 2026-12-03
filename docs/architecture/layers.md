@@ -88,11 +88,13 @@ app/
 │   └── rules/
 │       ├── scope.py     # should this path be scanned?
 │       ├── classify.py  # what kind of file is this?
+│       ├── sensitive.py # may it hold secrets?
 │       ├── lifecycle.py # artifact status changes, see states.md
 │       ├── identity.py  # is this the same file as before?
 │       └── settings.py  # what did a config reload change?
 ├── db/
-│   ├── database.py      # opens the SQLite file, creates the tables
+│   ├── database.py      # opens the SQLite file, runs migrations
+│   ├── migrations/      # Alembic: one file per DB change
 │   ├── rows.py          # row classes, one per table, e.g. ArtifactRow
 │   ├── artifacts.py     # artifact queries: get, list, count, upsert
 │   └── scan_runs.py     # scan run queries: get, list, upsert

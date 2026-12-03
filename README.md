@@ -114,3 +114,16 @@ uv remove <package>
 - `uv.lock`: pins the exact versions of everything
 
 Both commands update both files. Commit them together, and run `uv sync` after pulling someone else's dependency changes.
+
+## DB changes
+
+After changing `app/db/rows.py`, add a migration:
+
+```bash
+uv run alembic upgrade head
+uv run alembic revision --autogenerate -m "add <column>"
+```
+
+- `upgrade head`: brings a scratch DB (`migrations-scratch.sqlite3`) up to date, so Alembic only writes the difference
+- Check the new file in `app/db/migrations/versions/` before committing
+- Code Kamaji runs new migrations at startup, so existing DBs keep their data
