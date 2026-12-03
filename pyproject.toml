@@ -53,6 +53,7 @@ forbidden_modules = ["app.core"]
 
 [tool.ruff]
 line-length = 120
+extend-exclude = ["demo/files"]  # sample files for the demo, not our code
 
 [tool.ruff.lint]
 # TODO: add LOG (logging) with logging, S (security) once there's real code
@@ -82,3 +83,9 @@ select = [
 ignore = [
     "SIM108", # flake8-simplify: ternary instead of if/else (often less readable)
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"demo/run.py" = ["T20"]  # the demo prints on purpose
+
+[tool.ty.src]
+exclude = ["demo/files"]

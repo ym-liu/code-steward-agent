@@ -1,0 +1,3 @@
+report:
+  currency: CAD
+  output_folder: ~/reports

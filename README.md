@@ -2,6 +2,11 @@
 
 A local background agent that finds and organizes scripts and other code artifacts, controlled through a REST API.
 
+- **Finds**: watches your folders and keeps a DB of every file, through edits, moves and deletes
+- **Classifies**: script, wrapper, source, config, data and more, with the language and why
+- **Flags secrets**: `.env`, keys and passwords are marked sensitive
+- **Groups copies**: exact copies and edited copies of a file form a family, with one mainline
+
 ## Stack
 
 | Tool       | Role                                                                         |
@@ -51,6 +56,16 @@ cp config.example.yaml config.yaml
 
 Then set `watched_folders` to the folders you want scanned. To apply later edits without a restart, call `POST /config/reload`.
 
+## Demo
+
+See Code Kamaji work on a small set of files in [`demo/files/`](demo/files), without a config:
+
+```bash
+uv run python -m demo.run
+```
+
+It copies the files to a temp folder, starts the server, and walks through the scan, kinds, sensitive files, a family and a live edit. The server keeps running for `/docs` until Ctrl+C.
+
 ## Run
 
 Start the server:
@@ -67,7 +82,8 @@ Then open:
 
 - http://localhost:8000/system/health: checks the API is up
 - http://localhost:8000/system/status: is the agent running, and how did the last scan go
-- http://localhost:8000/artifacts: the files Code Kamaji tracks
+- http://localhost:8000/artifacts: the files Code Kamaji tracks, with filters, e.g. `?kind=script&sensitive=false`
+- http://localhost:8000/artifacts/{id}: one file and its family (copies and edited copies)
 - http://localhost:8000/logs: what Code Kamaji did, newest first (also in `~/.code-kamaji/kamaji.log`)
 - http://localhost:8000/docs: interactive docs to try every endpoint
 
@@ -95,7 +111,7 @@ uv run lint-imports
 - `ty check`: checks types, e.g. passing a `str` where a `Path` is expected
 - `lint-imports`: checks the [layer rules](docs/architecture/layers.md), e.g. `api/` never imports `db/`
 
-Ruff and ty also run on every commit, and all four run in CI. To run all pre-commit hooks on the whole repo:
+Ruff and ty also run on every commit, and all four run in CI on Windows and Linux, on every branch. To run all pre-commit hooks on the whole repo:
 
 ```bash
 uv run pre-commit run --all-files
