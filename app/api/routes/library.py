@@ -2,8 +2,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import PlannerDep
-from app.api.schemas.library import PlannedFileResponse, PlanPageResponse, PlanResponse
+from app.api.deps import LibraryWriterDep, PlannerDep
+from app.api.schemas.library import (
+    LibraryRunListResponse,
+    LibraryRunResponse,
+    PlannedFileResponse,
+    PlanPageResponse,
+    PlanResponse,
+    RunAcceptedResponse,
+    RunRequest,
+    UndoResponse,
+    WriterStatusResponse,
+)
 from app.services.models.library import PlanAction, PlannedFile
 
 router = APIRouter(prefix="/library", tags=["library"])
@@ -35,6 +45,49 @@ def get_plan(
         items=[_to_response(file) for file in files[offset : offset + limit]],
         total=len(files),
     )
+
+
+@router.post(
+    "/runs",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        404: {"description": "Not the latest plan"},
+        409: {"description": "A run is in progress, or the library changed since the plan"},
+        503: {"description": "git isn't installed"},
+    },
+)
+def create_run(planner: PlannerDep, writer: LibraryWriterDep, body: RunRequest) -> RunAcceptedResponse:
+    """Copy the plan's files into the library, in the background, as one git commit. Follow it on GET /library/runs.
+
+    Files that changed since the plan are skipped. Your original files are only read.
+    """
+    plan = planner.latest()
+    if plan is None or plan.id != body.plan_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not the latest plan: POST /library/plan for a new one")
+    writer.start_run(plan)
+    return RunAcceptedResponse(plan_id=plan.id)
+
+
+@router.get("/runs")
+def list_runs(writer: LibraryWriterDep) -> LibraryRunListResponse:
+    """The run in progress, if any, and past runs from the library's git log, newest first."""
+    return LibraryRunListResponse(
+        status=WriterStatusResponse.model_validate(writer.status()),
+        items=[LibraryRunResponse.model_validate(run) for run in writer.list_runs()],
+    )
+
+
+@router.post(
+    "/runs/{commit}/undo",
+    responses={
+        404: {"description": "No such run"},
+        409: {"description": "A run is in progress, already undone, or a later run changed the same files"},
+        503: {"description": "git isn't installed"},
+    },
+)
+def undo_run(writer: LibraryWriterDep, commit: str) -> UndoResponse:
+    """Undo a run with `git revert`: its copies and the manifest go back. Nothing outside the library changes."""
+    return UndoResponse(commit=writer.undo(commit))
 
 
 def _to_response(file: PlannedFile) -> PlannedFileResponse:

@@ -194,4 +194,4 @@ classDiagram
 ## Not in the model
 
 - **Inbox items** (scan requests, event batches): short-lived, never saved.
-- **Old file versions**: kept by git in the organized library (later).
+- **Library runs**: read from the library's git log, not the DB. Undo is a `git revert`.

@@ -7,7 +7,7 @@ A local background agent that finds and organizes scripts and other code artifac
 - **Flags secrets**: `.env`, keys and passwords are marked sensitive
 - **Groups copies**: exact copies and edited copies of a file form a family, with one mainline
 - **Explains scripts** (optional): a local AI model says what each script does, only while your computer is idle
-- **Plans a library**: where copies of your code would go, sorted by topic, with projects kept whole and copies skipped
+- **Builds a library**: copies your code into one folder sorted by topic, with projects kept whole and duplicates skipped. You review a plan first, every run is a git commit you can undo, and your own files are never changed
 
 ## Stack
 
@@ -66,7 +66,7 @@ See Code Kamaji work on a small set of files in [`demo/files/`](demo/files), wit
 uv run python -m demo.run
 ```
 
-It copies the files to a temp folder, starts the server, and walks through the scan, kinds, sensitive files, a family, a live edit and a library plan. The server keeps running for `/docs` until Ctrl+C.
+It copies the files to a temp folder, starts the server, and walks through the scan, kinds, sensitive files, a family, a live edit, and a library plan and run. The server keeps running for `/docs` until Ctrl+C.
 
 ## AI explanations (optional)
 
@@ -78,6 +78,18 @@ Code Kamaji can ask a model on your own computer what each script and wrapper do
 - **Speed**: about 30 seconds per script on a laptop CPU. Copies are explained once.
 - **Your computer stays usable**: it only starts while CPU use is under `max_cpu_percent`, never on battery, and uses half the cores at most. If you get busy mid-answer, it stops and tries again later.
 - **Progress**: `ai` in `/system/status`. Read one with `GET /artifacts/{id}/explanation`.
+
+## Library
+
+Copies of your code, sorted into topic folders in `library_path` (default `~/code-kamaji-library`), a git repo. Needs [git](https://git-scm.com/downloads).
+
+1. `POST /library/plan`, then review `GET /library/plan`: where each file would go, or why it's skipped
+2. `POST /library/runs` with the plan's `id`: copies the files as one commit. Follow it on `GET /library/runs`
+3. Changed your mind? `POST /library/runs/{commit}/undo`
+
+- **Never touches your files**: it only reads them, and only writes inside the library. The library is never scanned.
+- **Safe to edit**: a library copy you changed is never overwritten. Files that changed since the plan are skipped.
+- **Topics**: from AI explanations if AI is on, otherwise from `hints` words in names and code. `INDEX.md` lists every copy.
 
 ## Run
 
@@ -98,6 +110,7 @@ Then open:
 - http://localhost:8000/artifacts: the files Code Kamaji tracks, with filters, e.g. `?kind=script&sensitive=false`
 - http://localhost:8000/artifacts/{id}: one file and its family (copies and edited copies)
 - http://localhost:8000/library/plan: where each file would go in the library, after `POST /library/plan`
+- http://localhost:8000/library/runs: library runs, newest first
 - http://localhost:8000/logs: what Code Kamaji did, newest first (also in `~/.code-kamaji/kamaji.log`)
 - http://localhost:8000/docs: interactive docs to try every endpoint
 

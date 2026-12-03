@@ -74,9 +74,37 @@ class Plan:
 
     id: UUID
     created_at: datetime
+    library_path: Path
+    library_commit: str | None  # the library's last commit then. A run refuses the plan once it changed
     files: list[PlannedFile]
 
     @property
     def counts(self) -> dict[PlanAction, int]:
         counts = Counter(file.action for file in self.files)
         return {action: counts[action] for action in PlanAction}
+
+
+@dataclass(frozen=True, kw_only=True)
+class LibraryRun:
+    """One plan carried out: a commit in the library's git repo."""
+
+    commit: str
+    created_at: datetime
+    message: str  # e.g. "Copy 12 files, update 3"
+    plan_id: UUID
+    undone: bool
+
+
+class WriterState(StrEnum):
+    READY = "ready"
+    COPYING = "copying"  # a run is in progress
+    NO_GIT = "no_git"  # git isn't installed: plans work, runs don't
+
+
+@dataclass(frozen=True, kw_only=True)
+class WriterStatus:
+    state: WriterState
+    reason: str | None  # why there's no git, or why the last run failed
+    plan_id: UUID | None  # of the run in progress
+    done: int  # files written or skipped so far
+    total: int  # files to copy or update

@@ -10,8 +10,6 @@ from app.services.explainer import Explainer
 from app.services.models.artifact import Artifact, ArtifactKind
 from app.services.models.explanation import ExplainerState, ExplanationState
 from app.services.models.settings import AISettings, BatchLimits, Settings, Topic
-from app.services.repositories.artifacts import ArtifactRepository
-from app.services.repositories.explanations import ExplanationRepository
 from tests.waiting import wait_until
 
 NOW = datetime(2026, 11, 29, 14, 3, tzinfo=UTC)
@@ -79,16 +77,6 @@ def fast_checks(monkeypatch):
     monkeypatch.setattr("app.services.explainer.IDLE_SECONDS", 0.03)
     monkeypatch.setattr("app.services.explainer.CHECK_SECONDS", 0.01)
     monkeypatch.setattr("app.services.explainer.BUSY_SECONDS", 0.03)
-
-
-@pytest.fixture
-def artifacts(engine):
-    return ArtifactRepository(engine)
-
-
-@pytest.fixture
-def explanations(engine):
-    return ExplanationRepository(engine)
 
 
 @pytest.fixture

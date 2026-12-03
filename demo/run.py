@@ -32,7 +32,7 @@ def main() -> None:
     _wait_until(lambda: server.started)
 
     with httpx2.Client(base_url=f"http://127.0.0.1:{PORT}") as client:
-        walk_through(client, workspace / "watched")
+        walk_through(client, workspace)
 
     print(f"\nStill running: try http://localhost:{PORT}/docs. Files in {workspace}. Ctrl+C to stop.")
     try:
@@ -64,7 +64,9 @@ def prepare_workspace(workspace: Path) -> Path:
     return config_path
 
 
-def walk_through(client: httpx2.Client, watched: Path) -> None:
+def walk_through(client: httpx2.Client, workspace: Path) -> None:
+    watched = workspace / "watched"
+    library = workspace / "library"
     _title("1. The agent scans the watched folder at startup")
     _wait_until(lambda: _get(client, "/system/status")["last_scan"] is not None)
     status = _get(client, "/system/status")
@@ -97,12 +99,20 @@ def walk_through(client: httpx2.Client, watched: Path) -> None:
     print(f"  Saved: {helpers['size']} -> {updated['size']} bytes, still {updated['kind']}")
 
     _title("6. A plan says where each file would go in the library. Nothing is copied yet")
-    client.post("/library/plan").raise_for_status()
+    plan = client.post("/library/plan")
+    plan.raise_for_status()
     for file in _get(client, "/library/plan")["items"]:
         where = file["target"] or "skip: " + file["reason"].replace(f"{watched}{os.sep}", "")
         print(f"  {Path(file['source']).relative_to(watched).as_posix():<26} {where}")
 
-    _title("7. Everything the agent did is in the log")
+    _title("7. Running the plan copies the files into the library, as one git commit you can undo")
+    client.post("/library/runs", json={"plan_id": plan.json()["id"]}).raise_for_status()
+    _wait_until(lambda: _get(client, "/library/runs")["status"]["state"] != "copying")
+    for run in _get(client, "/library/runs")["items"]:
+        print(f"  {run['commit'][:7]} {run['message']}")
+    print(f"  Library: {library}, with INDEX.md listing every copy")
+
+    _title("8. Everything the agent did is in the log")
     for entry in reversed(_get(client, "/logs", limit=5)["items"]):
         print(f"  {entry['level']:<7} {entry['message']}")
 

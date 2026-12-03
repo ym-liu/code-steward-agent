@@ -22,6 +22,7 @@ from app.services.errors import AgentStateError, InvalidConfigError
 from app.services.explainer import Explainer
 from app.services.families import FamilyFinder
 from app.services.inbox import Inbox
+from app.services.library_writer import LibraryWriter
 from app.services.logs import LogReader
 from app.services.models.settings import AISettings, BatchLimits, Settings, SettingsChanges, Topic
 from app.services.planner import Planner
@@ -51,6 +52,7 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
         settings = _to_settings(startup_config)
         explanations = ExplanationRepository(engine)
         app.state.planner = Planner(app.state.artifact_repository, explanations, settings)
+        app.state.library_writer = LibraryWriter(explanations, settings)
         app.state.explainer = Explainer(
             explanations=explanations,
             connect=OllamaClient,
@@ -59,14 +61,17 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
         )
         agent = _build_agent(settings, engine, app.state.artifact_repository, [app.state.explainer])
         app.state.agent = agent
-        app.state.reload_config = partial(_reload_config, config_path, startup_config, agent, app.state.planner)
+        library_services = [app.state.planner, app.state.library_writer]
+        app.state.reload_config = partial(_reload_config, config_path, startup_config, agent, library_services)
         agent.start()
         try:
             yield
         finally:
             with suppress(AgentStateError):  # already stopped through the API
                 agent.stop()
+            app.state.library_writer.stop()
             agent.join()
+            app.state.library_writer.join()
             engine.dispose()
             _stop_logging(log_handlers)
 
@@ -90,8 +95,10 @@ def _build_agent(settings: Settings, engine: Engine, artifacts: ArtifactReposito
     return Agent(scanner=scanner, inbox=inbox, watcher=watcher, settings=settings, workers=workers)
 
 
-def _reload_config(path: Path, startup_config: Config, agent: Agent, planner: Planner) -> SettingsChanges:
-    """Re-read config.yaml and hand the agent and planner the new settings. The DB only changes on a restart."""
+def _reload_config(
+    path: Path, startup_config: Config, agent: Agent, library_services: list[Planner | LibraryWriter]
+) -> SettingsChanges:
+    """Re-read config.yaml and hand the services the new settings. The DB only changes on a restart."""
     try:
         new_config = load_config(path)
     except (OSError, ValueError) as error:
@@ -99,7 +106,8 @@ def _reload_config(path: Path, startup_config: Config, agent: Agent, planner: Pl
     restart_required = [name for name in RESTART_SETTINGS if getattr(new_config, name) != getattr(startup_config, name)]
     settings = _to_settings(new_config)
     changes = agent.update_settings(settings, restart_required=restart_required)
-    planner.use_settings(settings)
+    for service in library_services:
+        service.use_settings(settings)
     logger.info("Config reloaded, changed: %s", ", ".join(changes.changed + restart_required) or "nothing")
     return changes
 

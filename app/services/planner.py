@@ -5,6 +5,7 @@ from threading import Lock
 from uuid import UUID, uuid4
 
 from app.integrations.filesystem import read_head
+from app.integrations.git import GitRepo
 from app.services.models.artifact import Artifact, ArtifactStatus
 from app.services.models.library import Plan, TopicSource, Unit
 from app.services.models.settings import Settings
@@ -61,8 +62,16 @@ class Planner:
             words = find_words(" ".join([*names, *(texts.get(artifact.id, "") for artifact in members)]))
             return choose_topic(topics, words, settings.topics)
 
+        library_commit = GitRepo(settings.library_path).head()  # read first: a run while planning makes the plan stale
         library = _load_library(LibraryRepository(settings.library_path), artifacts)
-        plan = Plan(id=uuid4(), created_at=datetime.now(UTC), files=plan_files(units, library, choose))
+        files = plan_files(units, library, choose)
+        plan = Plan(
+            id=uuid4(),
+            created_at=datetime.now(UTC),
+            library_path=settings.library_path,
+            library_commit=library_commit,
+            files=files,
+        )
         with self._lock:
             self._plan = plan
         counts = ", ".join(f"{count} {action}" for action, count in plan.counts.items())

@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from app.services.agent import Agent
 from app.services.explainer import Explainer
 from app.services.families import FamilyFinder
+from app.services.library_writer import LibraryWriter
 from app.services.logs import LogReader
 from app.services.models.settings import SettingsChanges
 from app.services.planner import Planner
@@ -28,6 +29,10 @@ def _get_family_finder(request: Request) -> FamilyFinder:
     return request.app.state.family_finder
 
 
+def _get_library_writer(request: Request) -> LibraryWriter:
+    return request.app.state.library_writer
+
+
 def _get_log_reader(request: Request) -> LogReader:
     return request.app.state.log_reader
 
@@ -44,6 +49,7 @@ AgentDep = Annotated[Agent, Depends(_get_agent)]
 ArtifactRepositoryDep = Annotated[ArtifactRepository, Depends(_get_artifact_repository)]
 ExplainerDep = Annotated[Explainer, Depends(_get_explainer)]
 FamilyFinderDep = Annotated[FamilyFinder, Depends(_get_family_finder)]
+LibraryWriterDep = Annotated[LibraryWriter, Depends(_get_library_writer)]
 LogReaderDep = Annotated[LogReader, Depends(_get_log_reader)]
 PlannerDep = Annotated[Planner, Depends(_get_planner)]
 ReloadConfigDep = Annotated[Callable[[], SettingsChanges], Depends(_get_reload_config)]

@@ -1,7 +1,9 @@
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.main import create_app
 from tests.waiting import wait_until
 
 
@@ -64,3 +66,46 @@ def test_unreadable_manifest_is_a_conflict(client, tmp_path):
 
     assert response.status_code == 409
     assert "manifest" in response.json()["detail"]
+
+
+def test_runs_a_plan_then_undoes_it(client, scanned, tmp_path):
+    scanned({"report.py": "print('csv report')\n"})
+    plan_id = client.post("/library/plan").json()["id"]
+
+    response = client.post("/library/runs", json={"plan_id": plan_id})
+
+    assert response.status_code == 202
+    wait_until(lambda: client.get("/library/runs").json()["status"]["state"] == "ready")
+    runs = client.get("/library/runs").json()
+    assert (runs["items"][0]["message"], runs["items"][0]["plan_id"]) == ("Copy 1 file", plan_id)
+    assert (tmp_path / "library" / "data-processing" / "report.py").exists()
+
+    undo = client.post(f"/library/runs/{runs['items'][0]['commit']}/undo")
+
+    assert undo.status_code == 200
+    assert client.get("/library/runs").json()["items"][0]["undone"] is True
+    assert not (tmp_path / "library" / "data-processing" / "report.py").exists()
+
+
+def test_running_an_old_plan_is_refused(client, scanned):
+    scanned({"report.py": "print('csv report')\n"})
+    old_id = client.post("/library/plan").json()["id"]
+    client.post("/library/plan")
+
+    assert client.post("/library/runs", json={"plan_id": old_id}).status_code == 404
+
+
+def test_undoing_an_unknown_run_is_not_found(client):
+    assert client.post("/library/runs/0000000/undo").status_code == 404
+
+
+def test_library_inside_a_watched_folder_is_never_scanned(write_config, watched, monkeypatch):
+    monkeypatch.setattr("app.main.lower_priority", lambda: None)
+    (watched / "library" / "data-processing").mkdir(parents=True)
+    (watched / "library" / "data-processing" / "report.py").write_text("print('copy')\n", encoding="utf-8")
+    (watched / "report.py").write_text("print('original')\n", encoding="utf-8")
+
+    with TestClient(create_app(write_config(library_path=(watched / "library").as_posix()))) as client:
+        wait_until(lambda: client.get("/system/status").json()["last_scan"] is not None)
+
+        assert [item["path"] for item in client.get("/artifacts").json()["items"]] == [str(watched / "report.py")]
