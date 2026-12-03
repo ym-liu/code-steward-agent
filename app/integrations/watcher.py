@@ -19,6 +19,7 @@ from watchdog.events import (
 )
 from watchdog.observers import Observer
 from watchdog.observers.api import BaseObserver, ObservedWatch
+from watchdog.observers.polling import PollingObserver
 
 logger = logging.getLogger(__name__)
 
@@ -39,41 +40,55 @@ EVENTS: list[type[FileSystemEvent]] = [
 class _Watch:
     observed: ObservedWatch
     folder_id: int  # changes if the folder is deleted and made again, e.g. a drive plugged back in
+    polled: bool
 
 
 class FolderWatcher:
-    """Reports changed paths under some folders, from OS file events.
+    """Reports changed paths under some folders, from OS file events, or by polling drives that send none.
 
     - `keep(path, is_folder)` filters the paths, like `walk_files`.
     - `on_change(paths)` gets the kept paths, on watchdog's thread. A move reports both paths.
     - When the OS drops events (its buffer is full), the whole watched folder is reported.
     - A folder that went away stops reporting. `watch` again to pick it up once it's back.
+    - Polled folders are compared with their last look every `poll_seconds`, which stats every file in them.
     - Not thread-safe: call `watch` and `stop` from one thread.
     """
 
-    def __init__(self, *, keep: Callable[[Path, bool], bool], on_change: Callable[[list[Path]], None]) -> None:
+    def __init__(
+        self,
+        *,
+        keep: Callable[[Path, bool], bool],
+        on_change: Callable[[list[Path]], None],
+        poll_seconds: float = 300,
+    ) -> None:
         self._handler = _Handler(keep, on_change)
-        self._observer: BaseObserver | None = None
+        self._poll_seconds = poll_seconds
+        self._observers: dict[bool, BaseObserver] = {}  # by `polled`
         self._watches: dict[Path, _Watch] = {}
 
-    def watch(self, folders: list[Path]) -> list[Path]:
-        """Watch exactly `folders`. Returns the ones watched now: missing or unreadable ones are logged and skipped."""
-        if self._observer is None:
-            self._observer = Observer()
-            self._observer.start()
+    def watch(self, folders: list[Path], polled: list[Path] | None = None) -> list[Path]:
+        """Watch exactly `folders`, polling those in `polled`. Returns the ones watched now.
+
+        Missing or unreadable folders are logged and skipped.
+        """
+        if not self._observers:
+            self._observers = {False: Observer(), True: PollingObserver(timeout=self._poll_seconds)}
+            for observer in self._observers.values():
+                observer.start()
 
         for folder in [folder for folder in self._watches if folder not in folders]:
-            self._observer.unschedule(self._watches.pop(folder).observed)
+            self._unschedule(folder)
 
         for folder in folders:
+            is_polled = folder in (polled or [])
             folder_id = _find_folder_id(folder)
             watch = self._watches.get(folder)
-            if watch is not None and watch.folder_id == folder_id:
+            if watch is not None and (watch.folder_id, watch.polled) == (folder_id, is_polled):
                 continue
 
-            # Check: The old watch is dead, since the folder is gone or was made again
+            # Check: The old watch is dead, since the folder is gone or was made again, or it's polled now or no more
             if watch is not None:
-                self._observer.unschedule(self._watches.pop(folder).observed)
+                self._unschedule(folder)
 
             # Check: The folder is there. Windows would only fail later, on watchdog's thread
             if folder_id is None:
@@ -81,21 +96,26 @@ class FolderWatcher:
                 continue
 
             try:
-                observed = self._observer.schedule(self._handler, folder, recursive=True, event_filter=EVENTS)
+                observer = self._observers[is_polled]
+                observed = observer.schedule(self._handler, folder, recursive=True, event_filter=EVENTS)
             except OSError as error:
                 logger.warning("Can't watch %s: %s", folder, error)
                 continue
-            self._watches[folder] = _Watch(observed, folder_id)
+            self._watches[folder] = _Watch(observed, folder_id, is_polled)
         return [folder for folder in folders if folder in self._watches]
 
     def stop(self) -> None:
         """Stop watching every folder. `watch` starts again."""
-        if self._observer is None:
-            return
-        self._observer.stop()
-        self._observer.join()
-        self._observer = None
+        for observer in self._observers.values():
+            observer.stop()
+        for observer in self._observers.values():
+            observer.join()
+        self._observers = {}
         self._watches.clear()
+
+    def _unschedule(self, folder: Path) -> None:
+        watch = self._watches.pop(folder)
+        self._observers[watch.polled].unschedule(watch.observed)
 
 
 def _find_folder_id(folder: Path) -> int | None:

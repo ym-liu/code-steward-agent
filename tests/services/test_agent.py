@@ -43,10 +43,12 @@ class FakeWatcher(FolderWatcher):
 
     def __init__(self):
         self.folders = []
+        self.polled = None
         self.missing = {MISSING}
 
-    def watch(self, folders):
+    def watch(self, folders, polled=None):
         self.folders = [folder for folder in folders if folder not in self.missing]
+        self.polled = polled
         return self.folders
 
     def stop(self):
@@ -378,6 +380,17 @@ def test_reload_watches_the_new_folders(make_agent):
     agent.update_settings(make_settings(watched_folders=[TOOLS]), restart_required=[])
 
     wait_until(lambda: watcher.folders == [TOOLS])
+
+
+def test_reload_polls_the_new_poll_folders(make_agent):
+    watcher = FakeWatcher()
+    agent = make_agent(FakeScanner(), watcher=watcher)
+    agent.start()
+    wait_until(lambda: agent.status().last_scan is not None)
+
+    agent.update_settings(make_settings(poll_folders=[HOME]), restart_required=[])
+
+    wait_until(lambda: watcher.polled == [HOME])
 
 
 def test_changes_run_as_a_watcher_batch(make_agent):

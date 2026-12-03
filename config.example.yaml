@@ -5,6 +5,12 @@
 watched_folders:
   - ~/scripts
 
+# Watched folders on drives that send no file events, e.g. network drives. They're checked for changes
+# every poll_seconds instead, which reads every file's size and date: keep it slow for big folders.
+# poll_seconds only applies after a restart.
+poll_folders: []
+poll_seconds: 300
+
 # Extra folders that are never read, on top of the system folders.
 deny_paths: []
 

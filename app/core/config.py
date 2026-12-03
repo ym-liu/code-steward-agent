@@ -123,6 +123,8 @@ class Config(BaseModel):
     # What to scan
     watched_folders: Annotated[list[FullPath], AfterValidator(_require_separate_folders)] = Field(min_length=1)
     deny_paths: list[FullPath] = []
+    poll_folders: list[FullPath] = []  # watched folders on drives that send no file events, e.g. network drives
+    poll_seconds: int = Field(default=300, ge=10)  # how often to look for changes in poll_folders
     ignore: list[IgnorePattern] = [".git/", "node_modules/", "__pycache__/", ".venv/"]
     max_file_size_mb: int = Field(default=100, gt=0)
 
@@ -144,6 +146,13 @@ class Config(BaseModel):
 
     # Testing
     allow_fake_events: bool = False
+
+    @model_validator(mode="after")
+    def _require_polled_folders_watched(self) -> "Config":
+        for folder in self.poll_folders:
+            if folder not in self.watched_folders:
+                raise ValueError(f"poll folder {folder} must also be in watched_folders")
+        return self
 
     @model_validator(mode="after")
     def _require_watched_folders_outside_library(self) -> "Config":

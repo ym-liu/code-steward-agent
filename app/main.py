@@ -33,7 +33,8 @@ from app.services.resources import ResourceMeter
 from app.services.scanner import Scanner
 
 CONFIG_PATH = Path("config.yaml")
-RESTART_SETTINGS = ["database_path", "log_path", "log_level", "allow_fake_events"]  # only apply after a restart
+# Only apply after a restart
+RESTART_SETTINGS = ["database_path", "log_path", "log_level", "allow_fake_events", "poll_seconds"]
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,8 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
             monitor=monitor,
             settings=settings,
         )
-        agent = _build_agent(settings, engine, app.state.artifact_repository, [app.state.explainer])
+        workers = [app.state.explainer]
+        agent = _build_agent(settings, startup_config.poll_seconds, engine, app.state.artifact_repository, workers)
         app.state.agent = agent
         library_services = [app.state.planner, app.state.library_writer]
         app.state.reload_config = partial(_reload_config, config_path, startup_config, agent, library_services)
@@ -91,10 +93,12 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
     return app
 
 
-def _build_agent(settings: Settings, engine: Engine, artifacts: ArtifactRepository, workers: list[Worker]) -> Agent:
+def _build_agent(
+    settings: Settings, poll_seconds: int, engine: Engine, artifacts: ArtifactRepository, workers: list[Worker]
+) -> Agent:
     scanner = Scanner(artifacts=artifacts, scan_runs=ScanRunRepository(engine), settings=settings)
     inbox = Inbox(settings.watcher_batch)
-    watcher = FolderWatcher(keep=scanner.is_in_scope, on_change=inbox.add_changes)
+    watcher = FolderWatcher(keep=scanner.is_in_scope, on_change=inbox.add_changes, poll_seconds=poll_seconds)
     return Agent(scanner=scanner, inbox=inbox, watcher=watcher, settings=settings, workers=workers)
 
 
@@ -119,6 +123,7 @@ def _to_settings(config: Config) -> Settings:
     return Settings(
         watched_folders=config.watched_folders,
         deny_paths=[*config.deny_paths, config.library_path],
+        poll_folders=config.poll_folders,
         ignore=config.ignore,
         max_file_size=config.max_file_size_mb * 1024 * 1024,
         full_scan_interval=timedelta(days=config.full_scan_interval_days),

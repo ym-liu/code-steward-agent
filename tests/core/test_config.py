@@ -69,6 +69,8 @@ def test_home_is_expanded(tmp_path):
         "watched_folders: [~/scripts]\ntopics: [{id: Data Stuff, description: x}]\n",
         "watched_folders: [~/scripts]\ntopics: [{id: ml, description: x, hints: [scikit-learn]}]\n",
         "watched_folders: [~/library/scripts]\nlibrary_path: ~/library\n",
+        "watched_folders: [~/scripts]\npoll_folders: [~/tools]\n",
+        "watched_folders: [~/scripts]\npoll_seconds: 1\n",
     ],
     ids=[
         "no watched folders",
@@ -92,6 +94,8 @@ def test_home_is_expanded(tmp_path):
         "topic not a folder name",
         "hint not a plain word",
         "watched folder inside the library",
+        "poll folder not watched",
+        "poll too often",
     ],
 )
 def test_invalid_config_is_rejected(tmp_path, text):

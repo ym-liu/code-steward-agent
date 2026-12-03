@@ -38,9 +38,9 @@ def settle():
 def make_watcher():
     watchers = []
 
-    def make(keep=keep_all):
+    def make(keep=keep_all, poll_seconds=300):
         recorder = Recorder()
-        watcher = FolderWatcher(keep=keep, on_change=recorder)
+        watcher = FolderWatcher(keep=keep, on_change=recorder, poll_seconds=poll_seconds)
         watchers.append(watcher)
         return watcher, recorder
 
@@ -119,6 +119,27 @@ def test_folder_made_again_is_watched_again(make_watcher, tmp_path):
 
     watcher.watch([folder])
     path = folder / "backup.py"
+    path.write_text("x", encoding="utf-8")
+
+    wait_until(lambda: path in recorder.paths)
+
+
+def test_polled_folder_reports_changes(make_watcher, tmp_path):
+    watcher, recorder = make_watcher(poll_seconds=0.1)
+    watcher.watch([tmp_path], polled=[tmp_path])
+
+    path = tmp_path / "backup.py"
+    path.write_text("x", encoding="utf-8")
+
+    wait_until(lambda: path in recorder.paths)
+
+
+def test_folder_switched_to_polling_is_still_watched(make_watcher, tmp_path):
+    watcher, recorder = make_watcher(poll_seconds=0.1)
+    watcher.watch([tmp_path])
+
+    assert watcher.watch([tmp_path], polled=[tmp_path]) == [tmp_path]
+    path = tmp_path / "backup.py"
     path.write_text("x", encoding="utf-8")
 
     wait_until(lambda: path in recorder.paths)

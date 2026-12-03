@@ -38,6 +38,7 @@ class Settings:
     deny_paths: list[Path]
     ignore: list[str]
     max_file_size: int  # bytes
+    poll_folders: list[Path] = field(default_factory=list)  # watched folders whose drive sends no file events
 
     # When to scan
     full_scan_interval: timedelta

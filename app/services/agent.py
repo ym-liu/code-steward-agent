@@ -197,7 +197,7 @@ class Agent:
         changes = compare_settings(old, new)
         self._scanner.use_settings(new)
         self._inbox.use_limits(new.watcher_batch)
-        if changes.added_folders or changes.removed_folders:
+        if changes.added_folders or changes.removed_folders or "poll_folders" in changes.changed:
             returned = [folder for folder in self._watch() if folder not in changes.added_folders]
             self._jobs.add_folders(returned, ScanTrigger.FOLDER_RETURNED)
         try:
@@ -253,7 +253,7 @@ class Agent:
 
     def _watch(self) -> list[Path]:
         """Watch the folders that are there. Returns the ones watched now that weren't before."""
-        watched = self._watcher.watch(self._settings.watched_folders)
+        watched = self._watcher.watch(self._settings.watched_folders, self._settings.poll_folders)
         with self._lock:
             new = [folder for folder in watched if folder not in self._watched_folders]
             self._watched_folders = watched
