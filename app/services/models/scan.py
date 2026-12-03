@@ -10,6 +10,7 @@ class ScanTrigger(StrEnum):
     SCHEDULED = "scheduled"
     MANUAL = "manual"
     CONFIG_CHANGED = "config_changed"
+    FOLDER_RETURNED = "folder_returned"  # a missing watched folder is back, e.g. a drive plugged in
 
 
 class ScanStatus(StrEnum):

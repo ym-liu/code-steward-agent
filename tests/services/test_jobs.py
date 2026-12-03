@@ -38,7 +38,7 @@ def test_jobs_come_in_order():
     queue, inbox = make_queue()
     inbox.add_changes([NOTES])
     inbox.add([NOTES])
-    queue.add_folders([TOOLS])
+    queue.add_folders([TOOLS], ScanTrigger.CONFIG_CHANGED)
 
     jobs = [queue.next(DAY) for _ in range(4)]
 
@@ -52,7 +52,7 @@ def test_jobs_come_in_order():
 
 def test_due_full_scan_drops_waiting_folders_and_changes():
     queue, inbox = make_queue(full_scan_done=False)
-    queue.add_folders([TOOLS])
+    queue.add_folders([TOOLS], ScanTrigger.CONFIG_CHANGED)
     inbox.add_changes([NOTES])
 
     assert queue.next(DAY) == ScanJob(ScanTrigger.STARTUP, None)
@@ -113,3 +113,19 @@ def test_working_batch_ends_the_pause():
     queue.done(BatchJob([TOOLS]))
 
     assert queue.next(DAY) == BatchJob([NOTES])
+
+
+def test_folder_scans_keep_their_trigger_and_are_redone():
+    queue, _ = make_queue()
+    queue.add_folders([TOOLS], ScanTrigger.CONFIG_CHANGED)
+    queue.add_folders([NOTES], ScanTrigger.FOLDER_RETURNED)
+    queue.add_folders([], ScanTrigger.FOLDER_RETURNED)
+
+    first = queue.next(DAY)
+    queue.redo(first)
+
+    assert [queue.next(DAY) for _ in range(3)] == [
+        ScanJob(ScanTrigger.FOLDER_RETURNED, [NOTES]),
+        ScanJob(ScanTrigger.CONFIG_CHANGED, [TOOLS]),
+        None,
+    ]

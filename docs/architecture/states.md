@@ -53,7 +53,7 @@ stateDiagram-v2
 | Deleted   | Gone from disk                                   |
 
 - **Records**: never removed. An artifact keeps its ID through every state.
-- **History**: the DB keeps the identity, git (later) keeps the content.
+- **History**: the DB keeps the identity, the library's git repo keeps copies of the content.
 
 ## Scan
 

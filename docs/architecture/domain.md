@@ -110,6 +110,7 @@ classDiagram
         scheduled
         manual
         config_changed
+        folder_returned
     }
 
     class ScanStatus {
@@ -175,6 +176,7 @@ classDiagram
   - **`scheduled`**: every `full_scan_interval_days`.
   - **`manual`**: `POST /scans`.
   - **`config_changed`**: `POST /config/reload` added a watched folder (scans just that folder) or changed `ignore` or `deny_paths` (full scan).
+  - **`folder_returned`**: a missing watched folder is back, e.g. a drive plugged in. Checked every minute, scans just that folder.
 
 ## Rules
 

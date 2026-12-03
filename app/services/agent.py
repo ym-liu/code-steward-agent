@@ -10,10 +10,12 @@ from app.services.errors import AgentStateError, OutOfScopeError
 from app.services.inbox import Inbox
 from app.services.jobs import BatchJob, Job, JobQueue, ScanJob
 from app.services.models.agent import AgentState, AgentStatus
-from app.services.models.scan import ReportedChanges, ScanCounts, ScanRequest, ScanRun, ScanStatus
+from app.services.models.scan import ReportedChanges, ScanCounts, ScanRequest, ScanRun, ScanStatus, ScanTrigger
 from app.services.models.settings import Settings, SettingsChanges
 from app.services.rules.settings import affects_scanning, affects_scope, compare_settings
 from app.services.scanner import Scanner
+
+MISSING_FOLDER_RETRY_SECONDS = 60  # how often to try watching folders that are missing, e.g. an unplugged drive
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +61,7 @@ class Agent:
         self._restart_required: list[str] = []
         self._job: Job | None = None  # running now
         self._watched_folders: list[Path] = []
+        self._next_folder_retry = datetime.now(UTC)  # only the loop uses it
         self._last_scan: ScanRun | None = None
         self._error: str | None = None
 
@@ -173,9 +176,10 @@ class Agent:
         self._watch()
         while not self._stop.is_set():
             self._apply_new_settings()
+            self._retry_missing_folders()
             job = self._jobs.next(self._settings.full_scan_interval)
             if job is None:
-                self._inbox.wait(self._jobs.seconds_until_next(self._settings.full_scan_interval))
+                self._inbox.wait(self._seconds_to_sleep())
                 continue
             self._run_job(job)
 
@@ -194,14 +198,15 @@ class Agent:
         self._scanner.use_settings(new)
         self._inbox.use_limits(new.watcher_batch)
         if changes.added_folders or changes.removed_folders:
-            self._watch()
+            returned = [folder for folder in self._watch() if folder not in changes.added_folders]
+            self._jobs.add_folders(returned, ScanTrigger.FOLDER_RETURNED)
         try:
             self._scanner.untrack_folders(changes.removed_folders)
         except Exception as error:  # noqa: BLE001 - keep the loop alive, the error goes into the status
             self._set_error(error)
         if affects_scope(changes):
             self._jobs.config_changed()
-        self._jobs.add_folders(changes.added_folders)
+        self._jobs.add_folders(changes.added_folders, ScanTrigger.CONFIG_CHANGED)
 
     def _run_job(self, job: Job) -> None:
         with self._lock:
@@ -246,10 +251,33 @@ class Agent:
         if not self._stop.is_set():
             self._jobs.redo(job)
 
-    def _watch(self) -> None:
+    def _watch(self) -> list[Path]:
+        """Watch the folders that are there. Returns the ones watched now that weren't before."""
         watched = self._watcher.watch(self._settings.watched_folders)
         with self._lock:
+            new = [folder for folder in watched if folder not in self._watched_folders]
             self._watched_folders = watched
+        return new
+
+    def _retry_missing_folders(self) -> None:
+        """Every `MISSING_FOLDER_RETRY_SECONDS`, watch missing folders that are back, and scan them."""
+        if not self._has_missing_folders() or datetime.now(UTC) < self._next_folder_retry:
+            return
+        self._next_folder_retry = datetime.now(UTC) + timedelta(seconds=MISSING_FOLDER_RETRY_SECONDS)
+        returned = self._watch()
+        if returned:
+            logger.info("Watched folders are back: %s", ", ".join(str(folder) for folder in returned))
+            self._jobs.add_folders(returned, ScanTrigger.FOLDER_RETURNED)
+
+    def _has_missing_folders(self) -> bool:
+        with self._lock:
+            return len(self._watched_folders) < len(self._settings.watched_folders)
+
+    def _seconds_to_sleep(self) -> float:
+        seconds = self._jobs.seconds_until_next(self._settings.full_scan_interval)
+        if self._has_missing_folders():
+            seconds = min(seconds, max(0.0, (self._next_folder_retry - datetime.now(UTC)).total_seconds()))
+        return seconds
 
     def _next_full_scan_at(self) -> datetime:
         return self._jobs.next_full_scan_at(self._settings.full_scan_interval)

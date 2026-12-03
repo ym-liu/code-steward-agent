@@ -44,6 +44,7 @@ flowchart TB
 - **Watcher**: changed paths go to the inbox. It hands them over as a batch at N paths, after a few quiet seconds, or after a max wait, whichever comes first (all set in `watcher_batch` in the config). When the OS drops events, the whole watched folder is batched. Over 10,000 waiting paths merge into their folders. A failed batch is retried with growing pauses.
 - **One job at a time**: batches and requests wait while a full scan runs. A full scan that's due drops the waiting batch, since it starts after those changes.
 - **API**: `POST /scans` puts a scan request in the inbox. `POST /events` (only with `allow_fake_events`) hands paths to the inbox as if the watcher saw them.
+- **Missing folders**: tried again every minute. One that's back, e.g. a drive plugged in, is watched again and gets its own scan.
 - **Config reload**: a new watched folder gets its own scan, since its existing files fire no events. New `ignore` or `deny_paths` rules get a full scan. A running scan the change affects is interrupted and redone.
 
 ## Steps

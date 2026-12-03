@@ -32,7 +32,7 @@ type Job = ScanJob | BatchJob
 class JobQueue:
     """Decides what the loop runs next.
 
-    - **Order**: folders new settings added, scan requests, watcher batches, then the full scan when it's due.
+    - **Order**: folder scans (new or back), scan requests, watcher batches, then the full scan when it's due.
     - **Due full scan**: drops waiting folders and watcher changes, since it starts after they changed.
     - **Failures**: scheduled full scans and watcher batches retry with a `Backoff`. Requests only report the error.
     - Only the loop thread uses it. `next_full_scan_at` is also read by the status: a stale read is harmless.
@@ -41,18 +41,17 @@ class JobQueue:
     def __init__(self, inbox: Inbox) -> None:
         self._inbox = inbox
         self._schedule = FullScanSchedule()
-        self._folders: list[Path] = []  # added by new settings
+        self._folder_scans: list[ScanJob] = []  # folders new settings added, or that came back
         self._batch_backoff = Backoff()
 
     def next(self, interval: timedelta) -> Job | None:
         """`None` if there's nothing to do yet."""
         full_scan_due = self._schedule.is_due(interval)
         if full_scan_due:
-            self._folders.clear()
+            self._folder_scans.clear()
             self._inbox.drop_changes()
-        if self._folders:
-            folders, self._folders = self._folders, []
-            return ScanJob(ScanTrigger.CONFIG_CHANGED, folders)
+        if self._folder_scans:
+            return self._folder_scans.pop(0)
 
         request = self._inbox.take()
         if request is not None:
@@ -73,9 +72,10 @@ class JobQueue:
     def next_full_scan_at(self, interval: timedelta) -> datetime:
         return self._schedule.due_at(interval)
 
-    def add_folders(self, folders: list[Path]) -> None:
-        """Watched folders new settings added. Their files fire no events, so they need a scan."""
-        self._folders += folders
+    def add_folders(self, folders: list[Path], trigger: ScanTrigger) -> None:
+        """Watched folders new settings added, or that came back. Their files fired no events, so they need a scan."""
+        if folders:
+            self._folder_scans.append(ScanJob(trigger, folders))
 
     def config_changed(self) -> None:
         """New settings changed what's in scope: only a full scan can catch that."""
@@ -103,8 +103,8 @@ class JobQueue:
                 self._inbox.add_changes(job.paths)
             case ScanJob(trigger=ScanTrigger.MANUAL):
                 self._inbox.add(job.paths)
-            case ScanJob(paths=list() as paths):
-                self._folders += paths
+            case ScanJob(paths=list()):
+                self._folder_scans.append(job)
 
     def _seconds_until_changes(self) -> float | None:
         """`None` if there are no changes. A failed batch waits for its retry."""

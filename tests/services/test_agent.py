@@ -39,13 +39,14 @@ def make_settings(**changes):
 
 
 class FakeWatcher(FolderWatcher):
-    """Records the watched folders. Empty once stopped."""
+    """Records the watched folders. Empty once stopped. Folders in `missing` can't be watched."""
 
     def __init__(self):
         self.folders = []
+        self.missing = {MISSING}
 
     def watch(self, folders):
-        self.folders = [folder for folder in folders if folder != MISSING]
+        self.folders = [folder for folder in folders if folder not in self.missing]
         return self.folders
 
     def stop(self):
@@ -457,3 +458,18 @@ def test_reported_changes_skip_out_of_scope_paths(make_agent):
 def test_reported_changes_need_a_running_agent(make_agent):
     with pytest.raises(AgentStateError):
         make_agent(FakeScanner()).report_changes([TOOLS])
+
+
+def test_missing_folder_that_comes_back_is_watched_and_scanned(make_agent, monkeypatch):
+    monkeypatch.setattr("app.services.agent.MISSING_FOLDER_RETRY_SECONDS", 0.05)
+    watcher = FakeWatcher()
+    scanner = FakeScanner(settings=make_settings(watched_folders=[HOME, MISSING]))
+    agent = make_agent(scanner, watcher=watcher)
+    agent.start()
+    wait_until(lambda: agent.status().last_scan is not None)
+
+    watcher.missing = set()  # plugged back in
+
+    wait_until(lambda: len(scanner.triggers) == 2)
+    assert (scanner.triggers[1], scanner.paths[1]) == (ScanTrigger.FOLDER_RETURNED, [MISSING])
+    assert agent.status().unwatched_folders == []
