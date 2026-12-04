@@ -46,7 +46,7 @@ Tricky situations to check new code against. Fixes for some of them are in the [
 
 | Case              | Watch out for                                                                                   |
 | ----------------- | ----------------------------------------------------------------------------------------------- |
-| Restart mid-scan  | A full scan can take weeks. A restart starts over                                               |
+| Restart mid-scan  | A full scan can take weeks. A restart walks again, but only hashes files not saved yet          |
 | Shutdown mid-scan | Ctrl+C mid-scan must leave the DB consistent                                                    |
 | Config reload     | Watched folders change while running. Records under a removed one become untracked, not deleted |
 | Reload mid-scan   | The running scan uses the old settings. It's interrupted and redone                             |
