@@ -9,7 +9,7 @@ from app.services.models.library import Unit, UnitKind
 from app.services.rules.groups import find_groups
 
 # Loose files of other kinds aren't copied
-CODE_KINDS = {ArtifactKind.SCRIPT, ArtifactKind.WRAPPER, ArtifactKind.SOURCE}
+CODE_KINDS = {ArtifactKind.SCRIPT, ArtifactKind.WRAPPER, ArtifactKind.SOURCE, ArtifactKind.NOTEBOOK}
 
 # Files that make their folder a project
 PROJECT_FILES = {

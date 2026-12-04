@@ -20,7 +20,7 @@ class AnswerResponse(BaseModel):
     inputs: list[str]
     outputs: list[str]
     topic: str
-    evidence: list[EvidenceResponse]  # lines that back the answer
+    evidence: list[EvidenceResponse]  # lines that back the answer. In notebooks, lines of the code cells joined
 
 
 class ExplanationResponse(BaseModel):

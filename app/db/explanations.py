@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, exists, func, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.rows import ArtifactRow, ExplanationRow
@@ -31,8 +31,7 @@ def list_explanations(
 class UnexplainedFilter:
     """Active, not sensitive artifacts with no explanation for this model and prompt."""
 
-    kinds: list[str]
-    max_size: int
+    max_sizes: dict[str, int]  # by kind
     model: str
     prompt_version: str
     skip_hashes: list[str]
@@ -58,10 +57,9 @@ def _unexplained(which: UnexplainedFilter) -> list[ColumnElement[bool]]:
     )
     return [
         ArtifactRow.status == "active",
-        ArtifactRow.kind.in_(which.kinds),
+        or_(*(and_(ArtifactRow.kind == kind, ArtifactRow.size <= size) for kind, size in which.max_sizes.items())),
         ArtifactRow.sensitive_reason.is_(None),
         ArtifactRow.hash.is_not(None),
         ArtifactRow.hash.not_in(which.skip_hashes),
-        ArtifactRow.size <= which.max_size,
         ~explained,
     ]

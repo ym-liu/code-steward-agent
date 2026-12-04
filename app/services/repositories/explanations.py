@@ -17,7 +17,7 @@ from app.services.models.artifact import Artifact
 from app.services.models.explanation import Answer, Evidence, Explanation
 from app.services.repositories.artifacts import to_artifact
 from app.services.repositories.times import format_time, parse_time
-from app.services.rules.explanations import EXPLAINED_KINDS, MAX_FILE_SIZE
+from app.services.rules.explanations import MAX_FILE_SIZES
 
 
 class ExplanationRepository:
@@ -45,8 +45,7 @@ class ExplanationRepository:
     def find_next(self, model: str, prompt_version: str, skip_hashes: set[str]) -> tuple[Artifact | None, int]:
         """The newest file to explain, and how many different contents are waiting."""
         which = UnexplainedFilter(
-            kinds=[kind.value for kind in EXPLAINED_KINDS],
-            max_size=MAX_FILE_SIZE,
+            max_sizes={kind.value: size for kind, size in MAX_FILE_SIZES.items()},
             model=model,
             prompt_version=prompt_version,
             skip_hashes=sorted(skip_hashes),

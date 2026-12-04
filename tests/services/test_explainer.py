@@ -183,7 +183,31 @@ def test_sensitive_files_and_other_kinds_are_skipped(make_explainer, artifacts, 
 
     assert model.prompts == []
     assert explainer.find_explanation(secret).state == ExplanationState.SKIPPED
-    assert explainer.find_explanation(data).reason == "only scripts and wrappers are explained, this is data"
+    assert explainer.find_explanation(data).reason == "only scripts, wrappers and notebooks are explained, this is data"
+
+
+def test_notebook_shows_the_model_only_its_code(make_explainer, artifacts, tmp_path):
+    cells = [{"cell_type": "code", "source": ["df.plot()"], "outputs": [{"data": {"image/png": "iVBORw0KG"}}]}]
+    save_file(artifacts, tmp_path, "eda.ipynb", json.dumps({"cells": cells}), kind=ArtifactKind.NOTEBOOK)
+    model = FakeModel()
+    explainer = make_explainer(model)
+
+    explainer.start()
+    wait_until(lambda: state_of(explainer) == ExplainerState.DONE)
+
+    assert "1| df.plot()" in model.prompts[0]
+    assert "iVBORw0KG" not in model.prompts[0]
+
+
+def test_broken_notebook_is_skipped(make_explainer, artifacts, tmp_path):
+    save_file(artifacts, tmp_path, "eda.ipynb", '{"cells": [', kind=ArtifactKind.NOTEBOOK)
+    model = FakeModel()
+    explainer = make_explainer(model)
+
+    explainer.start()
+    wait_until(lambda: state_of(explainer) == ExplainerState.DONE)
+
+    assert model.prompts == []
 
 
 def test_invalid_answer_is_saved_as_failed(make_explainer, artifacts, tmp_path):

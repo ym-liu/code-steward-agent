@@ -15,6 +15,7 @@ from app.services.rules.explanations import (
     InvalidAnswerError,
     answer_schema,
     build_prompt,
+    find_code,
     find_prompt_version,
     find_skip_reason,
     make_excerpt,
@@ -61,7 +62,7 @@ EXCERPT = make_excerpt("import csv\nprint('hi')\n")
     [
         ({}, None),
         ({"kind": ArtifactKind.WRAPPER}, None),
-        ({"kind": ArtifactKind.SOURCE}, "only scripts and wrappers are explained, this is source"),
+        ({"kind": ArtifactKind.SOURCE}, "only scripts, wrappers and notebooks are explained, this is source"),
         ({"sensitive_reason": "secret file name"}, "sensitive: secret file name"),
         ({"status": ArtifactStatus.DELETED}, "file is deleted"),
         ({"hash": None}, "file is too big"),
@@ -69,6 +70,41 @@ EXCERPT = make_excerpt("import csv\nprint('hi')\n")
 )
 def test_skip_reason(changes, reason):
     assert find_skip_reason(make_artifact(**changes)) == reason
+
+
+def test_big_notebook_is_explained():
+    assert find_skip_reason(make_artifact(kind=ArtifactKind.NOTEBOOK, size=5 * 1024 * 1024)) is None
+
+
+def test_notebook_code_is_its_code_cells_without_outputs():
+    notebook = {
+        "cells": [
+            {"cell_type": "markdown", "source": ["# Sales\n"]},
+            {"cell_type": "code", "source": ["import pandas as pd\n", "df = pd.read_csv('sales.csv')"], "outputs": []},
+            {"cell_type": "code", "source": "", "outputs": []},
+            {"cell_type": "code", "source": "df.plot()\n", "outputs": [{"data": {"image/png": "iVBORw0KG"}}]},
+        ]
+    }
+
+    code = find_code(ArtifactKind.NOTEBOOK, json.dumps(notebook))
+
+    assert code == "import pandas as pd\ndf = pd.read_csv('sales.csv')\n\ndf.plot()"
+
+
+@pytest.mark.parametrize("text", ["not json", "[]", '{"cells": "x"}', '{"cells": [{"cell_type": "markdown"}]}'])
+def test_notebook_without_code_has_none(text):
+    assert find_code(ArtifactKind.NOTEBOOK, text) is None
+
+
+def test_script_code_is_its_text():
+    assert find_code(ArtifactKind.SCRIPT, "print('hi')\n") == "print('hi')\n"
+    assert find_code(ArtifactKind.SCRIPT, "\n") is None
+
+
+def test_notebook_prompt_says_only_code_cells_are_shown():
+    artifact = make_artifact(relative_path=Path("eda.ipynb"), kind=ArtifactKind.NOTEBOOK)
+
+    assert "File: eda.ipynb (Python notebook, its code cells only)" in build_prompt(artifact, EXCERPT, TOPICS)
 
 
 def test_short_file_is_shown_whole_with_line_numbers():

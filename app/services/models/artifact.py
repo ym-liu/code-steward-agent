@@ -9,6 +9,7 @@ class ArtifactKind(StrEnum):
     SCRIPT = "script"
     WRAPPER = "wrapper"
     SOURCE = "source"
+    NOTEBOOK = "notebook"
     BINARY = "binary"
     CONFIG = "config"
     DATA = "data"

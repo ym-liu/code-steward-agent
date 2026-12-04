@@ -12,6 +12,7 @@ Small things to come back to later.
 
 - **Variants of tiny files**: any edit to a 1 or 2 line file changes most of its fingerprint, so its variants aren't found. Fix: compare short files line by line.
 - **Variants past 8 KB**: fingerprints only see the first 8 KB, so files that differ later look like close variants.
+- **Inside archives**: `.zip` and `.tar` files are `data`. Backups of code often hide in them. Listing their files (never extracting) would find it.
 - **Plugins per file type**: one small extractor per file type, so supporting a new type doesn't change the core.
 
 ## Decisions to keep

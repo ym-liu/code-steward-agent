@@ -159,6 +159,7 @@ classDiagram
   - **`script`**: code you run directly, e.g. `backup.py`, `deploy.sh`.
   - **`wrapper`**: a small script that runs another program, e.g. `run_backup.bat`.
   - **`source`**: code that's part of a bigger program, imported or compiled, e.g. `models.py`, `User.java`.
+  - **`notebook`**: a Jupyter notebook, `.ipynb`. The AI only sees its code cells, so evidence lines count those.
   - **`binary`**: a compiled program, e.g. `.exe`, `.jar`.
   - **`config`**: settings files, e.g. `.yaml`, `.ini`, `package.json`.
   - **`data`**: input or output files, e.g. `.csv`, `.json`.

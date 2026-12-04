@@ -15,6 +15,7 @@ if __name__ == "__main__":
 """
 MODULE = b"def add(a, b):\n    return a + b\n"
 LAUNCHER = b"@echo off\nREM start the trainer\npython train.py --epochs 10\n"
+NOTEBOOK = b'{"cells": [], "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python"}}}'
 LONG_SHELL = b"#!/bin/bash\n" + b"".join(f"echo step {n}\n".encode() for n in range(30))
 
 
@@ -46,6 +47,8 @@ LONG_SHELL = b"#!/bin/bash\n" + b"".join(f"echo step {n}\n".encode() for n in ra
         ("photo.png", b"\x89PNG\r\n\x1a\n\x00", ArtifactKind.DATA, None),
         ("blob", b"\x00\x01\x02", ArtifactKind.DATA, None),
         ("mystery", b"hello there", ArtifactKind.UNKNOWN, None),
+        ("eda.ipynb", NOTEBOOK, ArtifactKind.NOTEBOOK, "Python"),
+        ("eda.ipynb", b'{"cells": [{"cell_type": "code"', ArtifactKind.NOTEBOOK, None),
     ],
 )
 def test_kind_and_language(name, head, kind, language):

@@ -8,8 +8,13 @@ from app.services.models.explanation import Answer, Evidence
 from app.services.models.settings import Topic
 from app.services.rules.topics import with_other
 
-EXPLAINED_KINDS = {ArtifactKind.SCRIPT, ArtifactKind.WRAPPER}  # the files people run
-MAX_FILE_SIZE = 1024 * 1024  # bigger "scripts" are generated or bundled code
+# The files people run, and the biggest of each that's explained
+MAX_FILE_SIZES = {
+    ArtifactKind.SCRIPT: 1024 * 1024,  # bigger "scripts" are generated or bundled code
+    ArtifactKind.WRAPPER: 1024 * 1024,
+    ArtifactKind.NOTEBOOK: 20 * 1024 * 1024,  # outputs like plots make them big, but only the code is read
+}
+EXPLAINED_KINDS = set(MAX_FILE_SIZES)
 
 # What the model sees: ~2k tokens at most, so a 4k context fits it and the answer
 HEAD_LINES = 150
@@ -56,15 +61,39 @@ class Excerpt:
 
 def find_skip_reason(artifact: Artifact) -> str | None:
     """Why this artifact is never explained. `None` if it will be."""
-    if artifact.kind not in EXPLAINED_KINDS:
-        return f"only scripts and wrappers are explained, this is {artifact.kind}"
+    max_size = MAX_FILE_SIZES.get(artifact.kind)
+    if max_size is None:
+        return f"only scripts, wrappers and notebooks are explained, this is {artifact.kind}"
     if artifact.sensitive_reason is not None:
         return f"sensitive: {artifact.sensitive_reason}"
     if artifact.status != ArtifactStatus.ACTIVE:
         return f"file is {artifact.status}"
-    if artifact.hash is None or artifact.size > MAX_FILE_SIZE:
+    if artifact.hash is None or artifact.size > max_size:
         return "file is too big"
     return None
+
+
+def find_code(kind: ArtifactKind, text: str) -> str | None:
+    """What the model reads: a notebook's code cells joined in order, the whole text otherwise.
+
+    `None` if there's no code, e.g. a broken or empty notebook.
+    """
+    if kind != ArtifactKind.NOTEBOOK:
+        return text if text.strip() else None
+    try:
+        notebook = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+
+    sources = []
+    for cell in cells if isinstance(cells, list) else []:
+        source = cell.get("source", "") if isinstance(cell, dict) and cell.get("cell_type") == "code" else ""
+        if isinstance(source, list):
+            source = "".join(line for line in source if isinstance(line, str))
+        if isinstance(source, str) and source.strip():
+            sources.append(source.strip("\n"))
+    return "\n\n".join(sources) or None
 
 
 def make_excerpt(text: str) -> Excerpt:
@@ -94,6 +123,8 @@ def build_prompt(artifact: Artifact, excerpt: Excerpt, topics: list[Topic]) -> s
     if excerpt.is_cut:
         cut_note = f"Only {len(excerpt.shown_lines)} of its {excerpt.line_count} lines are shown."
     description = " ".join(part for part in (artifact.language, artifact.kind.value) if part)
+    if artifact.kind == ArtifactKind.NOTEBOOK:
+        description += ", its code cells only"
     return PROMPT.format(
         topics=topic_lines,
         name=artifact.relative_path.name,

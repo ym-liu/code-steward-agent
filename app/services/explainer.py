@@ -20,10 +20,11 @@ from app.services.models.settings import AISettings, Settings
 from app.services.repositories.explanations import ExplanationRepository
 from app.services.rules.classify import decode_text
 from app.services.rules.explanations import (
-    MAX_FILE_SIZE,
+    MAX_FILE_SIZES,
     InvalidAnswerError,
     answer_schema,
     build_prompt,
+    find_code,
     find_prompt_version,
     find_skip_reason,
     make_excerpt,
@@ -179,11 +180,13 @@ class Explainer:
             return
 
         path = artifact.root / artifact.relative_path
-        text = self._read(path, artifact.hash)
-        if text is None:
+        text = self._read(path, artifact.hash, MAX_FILE_SIZES[artifact.kind])
+        code = None if text is None else find_code(artifact.kind, text)
+        if code is None:
+            self._skip_hashes.add(artifact.hash)
             return
         self._set_status(ExplainerState.EXPLAINING, None, settings, waiting=waiting, current=path)
-        self._explain(artifact, artifact.hash, text, model, settings)
+        self._explain(artifact, artifact.hash, code, model, settings)
 
     def _explain(self, artifact: Artifact, file_hash: str, text: str, model: AIModel, settings: Settings) -> None:
         ai = settings.ai
@@ -257,10 +260,10 @@ class Explainer:
             return "not enough free memory to load the model"
         return None
 
-    def _read(self, path: Path, file_hash: str) -> str | None:
+    def _read(self, path: Path, file_hash: str, max_size: int) -> str | None:
         """The file's text, if it's still what the DB says. `None` skips it until the next scan updates it."""
         try:
-            data = read_head(path, MAX_FILE_SIZE + 1)
+            data = read_head(path, max_size + 1)
         except OSError:
             data = b""
         text = decode_text(data)

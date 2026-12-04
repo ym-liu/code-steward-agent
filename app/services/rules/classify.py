@@ -5,7 +5,7 @@ from pathlib import PurePath
 from app.services.models.artifact import ArtifactKind
 from app.services.rules.sensitive import find_sensitive_reason
 
-CLASSIFIER_VERSION = 3  # raise when the rules change, so older results are redone
+CLASSIFIER_VERSION = 4  # raise when the rules change, so older results are redone
 HEAD_SIZE = 8192  # bytes of each file the rules look at
 
 # Code, by extension
@@ -40,6 +40,10 @@ LANGUAGES = {
     ".swift": "Swift",
     ".m": "MATLAB",
 }
+
+# A Jupyter notebook's language, in its metadata. Often past the first bytes, after the cells
+NOTEBOOK_LANGUAGE = re.compile(r'"kernelspec"\s*:\s*\{[^}]*"language"\s*:\s*"([^"]+)"')
+NOTEBOOK_LANGUAGES = {"python": "Python", "r": "R", "julia": "Julia", "javascript": "JavaScript", "scala": "Scala"}
 
 # Code, by the program in the shebang, e.g. #!/usr/bin/env python3
 SHEBANG_LANGUAGES = {
@@ -138,6 +142,10 @@ def _classify_kind(path: PurePath, head: bytes, text: str | None) -> Classificat
     if suffix in BINARY_EXTENSIONS or any(head.startswith(magic) for magic in BINARY_MAGIC):
         return Classification(kind=ArtifactKind.BINARY, confidence=0.9, reasons=["compiled program"])
 
+    # Check: Notebook, code in cells
+    if suffix == ".ipynb":
+        return _classify_notebook(text)
+
     # Check: Code
     language, reason = _find_language(suffix, text)
     if language is not None:
@@ -153,6 +161,17 @@ def _classify_kind(path: PurePath, head: bytes, text: str | None) -> Classificat
     if text is None:
         return Classification(kind=ArtifactKind.DATA, confidence=0.5, reasons=["binary content"])
     return Classification(kind=ArtifactKind.UNKNOWN, confidence=0.3, reasons=["no rule matched"])
+
+
+def _classify_notebook(text: str | None) -> Classification:
+    match = NOTEBOOK_LANGUAGE.search(text or "")
+    if match is None:
+        reasons = ["extension .ipynb", "language not in the first bytes"]
+        return Classification(kind=ArtifactKind.NOTEBOOK, confidence=0.9, reasons=reasons)
+    kernel_language = match.group(1)
+    language = NOTEBOOK_LANGUAGES.get(kernel_language.lower(), kernel_language)
+    reasons = ["extension .ipynb", f"kernel language {kernel_language}"]
+    return Classification(kind=ArtifactKind.NOTEBOOK, language=language, confidence=0.9, reasons=reasons)
 
 
 def _classify_code(language: str, reason: str, text: str | None) -> Classification:
