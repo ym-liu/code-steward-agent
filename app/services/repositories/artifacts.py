@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from app.db.artifacts import (
     count_artifacts,
     get_artifact,
     list_artifacts,
+    list_artifacts_changed_since,
     list_artifacts_in_root,
     list_artifacts_named,
     list_artifacts_under,
@@ -81,6 +83,12 @@ class ArtifactRepository:
                 relative_path = str(path.relative_to(root))  # same format as _to_row
                 rows += list_artifacts_under(session, str(root), relative_path, relative_path + os.sep, status_values)
             return [to_artifact(row) for row in rows]
+
+    def list_deleted_since(self, root: Path, since: datetime) -> list[Artifact]:
+        """Artifacts in `root` marked deleted at `since` or later."""
+        deleted, since_text = ArtifactStatus.DELETED.value, format_time(since)
+        with Session(self._engine) as session:
+            return [to_artifact(row) for row in list_artifacts_changed_since(session, str(root), deleted, since_text)]
 
     def list_with_hash(self, file_hash: str, statuses: list[ArtifactStatus]) -> list[Artifact]:
         with Session(self._engine) as session:

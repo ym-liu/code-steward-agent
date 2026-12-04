@@ -18,6 +18,7 @@ class ArtifactRow(Base):
         Index("ix_artifacts_location", "root", "relative_path"),
         Index("ix_artifacts_name", "name"),
         Index("ix_artifacts_hash", "hash"),
+        Index("ix_artifacts_status", "status", "status_changed_at"),
         {"sqlite_strict": True},
     )
 

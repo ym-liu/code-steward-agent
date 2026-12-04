@@ -1,5 +1,6 @@
 import hashlib
 import os
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from threading import Event
 
@@ -418,6 +419,34 @@ def test_watcher_batch_saves_changes_but_not_a_scan_run(scanner, artifacts, scan
     assert by_path(artifacts).keys() == {"backup.py"}
     assert counts.created == 1
     assert scan_runs.list_with_status(ScanStatus.COMPLETED) == []
+
+
+def test_rename_split_over_two_batches_is_a_move(scanner, artifacts, watched):
+    path = write(watched / "backup.py", "v1")
+    scan(scanner)
+    original = by_path(artifacts)["backup.py"]
+    renamed = path.rename(watched / "backup_v2.py")
+
+    scanner.check_changes([path])
+    counts = scanner.check_changes([renamed])
+
+    assert (counts.moved, counts.created) == (1, 0)
+    [artifact] = artifacts.list_all()
+    assert (artifact.id, artifact.relative_path.name, artifact.status) == (original.id, "backup_v2.py", "active")
+
+
+def test_file_deleted_long_ago_is_not_brought_back(scanner, artifacts, watched):
+    path = write(watched / "backup.py", "v1")
+    scan(scanner)
+    path.unlink()
+    scan(scanner)
+    [deleted] = artifacts.list_all()
+    artifacts.save(replace(deleted, status_changed_at=deleted.status_changed_at - timedelta(days=1)))
+
+    write(watched / "backup_v2.py", "v1")
+    run = scan(scanner)
+
+    assert (run.moved, run.created) == (0, 1)
 
 
 def test_stopped_watcher_batch_returns_none(scanner, watched):

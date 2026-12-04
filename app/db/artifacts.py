@@ -68,6 +68,14 @@ def list_artifacts_under(
     return rows
 
 
+def list_artifacts_changed_since(session: Session, root: str, status: str, since: str) -> list[ArtifactRow]:
+    """Artifacts in `root` that got `status` at `since` or later."""
+    query = select(ArtifactRow).where(
+        ArtifactRow.status == status, ArtifactRow.status_changed_at >= since, ArtifactRow.root == root
+    )
+    return list(session.scalars(query))
+
+
 def list_artifacts_with_hash(session: Session, file_hash: str, statuses: list[str]) -> list[ArtifactRow]:
     query = select(ArtifactRow).where(ArtifactRow.hash == file_hash, ArtifactRow.status.in_(statuses))
     return list(session.scalars(query))

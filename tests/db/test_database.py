@@ -30,6 +30,7 @@ def test_db_from_before_migrations_is_upgraded(tmp_path):
     with engine.begin() as connection:  # back to the schema create_all made, with no version table
         connection.execute(text("DROP INDEX ix_artifacts_name"))
         connection.execute(text("DROP INDEX ix_artifacts_hash"))
+        connection.execute(text("DROP INDEX ix_artifacts_status"))
         for column in ("language", "confidence", "reasons", "sensitive_reason", "name", "fingerprint", "file_id"):
             connection.execute(text(f"ALTER TABLE artifacts DROP COLUMN {column}"))
         connection.execute(text("DROP TABLE alembic_version"))

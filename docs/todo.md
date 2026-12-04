@@ -4,7 +4,6 @@ Small things to come back to later.
 
 ## Scanning
 
-- **Renames split across batches**: a rename shows up as "file deleted" + "file created". If they land in different batches, it looks like a new file. Fix: wait a bit before marking a file deleted.
 - **Watcher during a long full scan**: batches wait until the full scan ends, so during a months-long first scan, changes to files it already passed show up late. Fix: resumable full scans, or running batches between files.
 - **Back off while the user is busy**: pause heavy work while the computer is in use, like Windows Search does.
 - **OS change log**: Windows (USN journal) and macOS (FSEvents) keep a log of file changes. Reading it would skip the full scan at startup. Windows needs admin, Linux has none.

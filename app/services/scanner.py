@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
 
@@ -16,6 +16,9 @@ from app.services.rules.lifecycle import apply_found, move, new_artifact, set_cl
 from app.services.rules.scope import is_in_scope
 
 SAVE_EVERY = 500  # changed artifacts per save, so a long scan shows progress
+
+# A rename split over two watcher batches marks the old path deleted, then finds the new one: still a move
+RENAME_WINDOW = timedelta(minutes=5)
 
 
 class _SaveBuffer:
@@ -138,20 +141,24 @@ class Scanner:
         """Scan `targets` inside `root`. Only artifacts under them can be judged. `False` if stopped."""
         artifacts = self._artifacts.list_under(root, targets, NOT_DELETED)
         known = {artifact.relative_path: artifact for artifact in artifacts}
+        recently_deleted = self._artifacts.list_deleted_since(root, datetime.now(UTC) - RENAME_WINDOW)
 
         if not root.is_dir():
             _mark_missing(known.values(), buffer)
             buffer.save()
             return True
 
-        possible_moves, unreadable_folders = self._walk_root(root, targets, known, counts, buffer, stop)
+        possible_moves, unreadable_folders = self._walk_root(
+            root, targets, known, recently_deleted, counts, buffer, stop
+        )
 
         # Stopped mid-walk: files not walked yet must not look deleted
         if stop.is_set():
             buffer.save()
             return False
 
-        self._sort_not_found(root, list(known.values()), possible_moves, unreadable_folders, counts, buffer)
+        not_found = list(known.values())
+        self._sort_not_found(root, not_found, recently_deleted, possible_moves, unreadable_folders, counts, buffer)
         buffer.save()
         return True
 
@@ -160,13 +167,15 @@ class Scanner:
         root: Path,
         targets: list[Path],
         known: dict[Path, Artifact],
+        recently_deleted: list[Artifact],
         counts: ScanCounts,
         buffer: _SaveBuffer,
         stop: Event,
     ) -> tuple[list[FoundFile], list[Path]]:
         """Compare every file under `targets` with the DB. Found artifacts are removed from `known`."""
-        known_hashes = {artifact.hash for artifact in known.values() if artifact.hash}
-        known_file_ids = {artifact.file_id for artifact in known.values() if artifact.file_id}
+        could_move = [*known.values(), *recently_deleted]
+        known_hashes = {artifact.hash for artifact in could_move if artifact.hash}
+        known_file_ids = {artifact.file_id for artifact in could_move if artifact.file_id}
         possible_moves: list[FoundFile] = []
         unreadable_folders: list[Path] = []
 
@@ -206,6 +215,7 @@ class Scanner:
         self,
         root: Path,
         not_found: list[Artifact],
+        recently_deleted: list[Artifact],
         possible_moves: list[FoundFile],
         unreadable_folders: list[Path],
         counts: ScanCounts,
@@ -223,7 +233,7 @@ class Scanner:
                 set_status(artifact, ArtifactStatus.UNTRACKED)
                 buffer.add(artifact)
 
-        moves = match_moves(vanished, possible_moves)
+        moves = match_moves([*recently_deleted, *vanished], possible_moves)  # by hash, the last ones win ties
         for artifact, found in moves:
             move(artifact, found)
             self._classify(root / found.relative_path, artifact)  # the new name can change the kind
