@@ -20,7 +20,7 @@ flowchart TB
 
 ## Rules
 
-- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops the agent (which runs the watcher), builds the app. On `POST /config/reload` it re-reads the config and hands the agent, planner and library writer new `Settings`.
+- **`main.py`**: loads the config, opens the DB, creates the watcher and services, starts and stops the agent (which runs the watcher), builds the app. On `POST /config/reload` it re-reads the config and hands the agent, planner and library writer new `Settings`. `GET /config` compares config.yaml with the config in use.
 - **`core/config.py`**: only `main.py` uses it.
 - **`api/`**: routes call services. Never touches the DB or integrations.
 - **`services/`**: business logic only. Gets the DB, integrations and the settings it needs from `main.py`.
@@ -47,14 +47,14 @@ Each layer has its own models.
 app/
 ├── main.py                 # setup: config, DB, watcher, services, the API
 ├── core/
-│   ├── config.py           # settings model, loads config.yaml
+│   ├── config.py           # settings model, loads config.yaml, keeps the config in use
 │   └── priority.py         # lowers CPU and disk priority at startup
 ├── api/
 │   ├── deps.py             # Depends functions that hand routes the services
 │   ├── errors.py           # turns service errors into HTTP responses
 │   ├── routes/
 │   │   ├── artifacts.py    # /artifacts
-│   │   ├── config.py       # /config/reload
+│   │   ├── config.py       # /config, /config/reload
 │   │   ├── events.py       # /events: fake file changes, for testing
 │   │   ├── library.py      # /library/plan, /library/runs
 │   │   ├── scans.py        # /scans
@@ -63,7 +63,7 @@ app/
 │   └── schemas/            # request and response models, one file per resource
 │       ├── artifacts.py    # ArtifactResponse
 │       ├── explanations.py # ExplanationResponse
-│       ├── config.py       # ConfigReloadResponse
+│       ├── config.py       # ConfigResponse, ConfigReloadResponse
 │       ├── events.py       # fake file changes
 │       ├── library.py      # plans and runs
 │       ├── paths.py        # FullPath, shared by requests

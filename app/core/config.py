@@ -162,6 +162,9 @@ class Config(BaseModel):
         return self
 
 
+RESTART_SETTINGS = ["database_path", "log_path", "log_level", "allow_fake_events", "poll_seconds"]  # set at startup
+
+
 def load_config(path: Path) -> Config:
     if not path.exists():
         raise FileNotFoundError(f"{path} not found. Copy config.example.yaml to {path} and edit it.")
@@ -170,3 +173,29 @@ def load_config(path: Path) -> Config:
     except yaml.YAMLError as error:
         raise ValueError(f"{path} isn't valid YAML: {error}") from error
     return Config.model_validate(data)
+
+
+def find_changed_settings(old: Config, new: Config) -> list[str]:
+    return [name for name in Config.model_fields if getattr(old, name) != getattr(new, name)]
+
+
+class ConfigFile:
+    """config.yaml, with the config read at startup and the last one applied. A failed `reload` changes nothing."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.startup = load_config(path)
+        self._applied = self.startup
+
+    @property
+    def running(self) -> Config:
+        """The config in use: the last one applied, with the startup values of `RESTART_SETTINGS`."""
+        return self._applied.model_copy(update={name: getattr(self.startup, name) for name in RESTART_SETTINGS})
+
+    def reload(self) -> Config:
+        self._applied = load_config(self.path)
+        return self._applied
+
+    def restart_required(self) -> list[str]:
+        """Settings applied since startup that only take effect after a restart."""
+        return [name for name in RESTART_SETTINGS if getattr(self._applied, name) != getattr(self.startup, name)]

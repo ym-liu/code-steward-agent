@@ -56,7 +56,7 @@ uv run pre-commit install
 cp config.example.yaml config.yaml
 ```
 
-Then set `watched_folders` to the folders you want scanned. To apply later edits without a restart, call `POST /config/reload`.
+Then set `watched_folders` to the folders you want scanned. To apply later edits without a restart, call `POST /config/reload`. `GET /config` shows the config in use and which edits still wait for a reload or a restart.
 
 ## Demo
 

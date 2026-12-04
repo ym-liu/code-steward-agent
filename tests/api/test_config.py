@@ -41,3 +41,33 @@ def test_new_database_path_needs_a_restart(client, write_config, tmp_path):
     assert response.status_code == 200
     assert response.json()["restart_required"] == ["database_path"]
     assert client.get("/system/status").json()["restart_required"] == ["database_path"]
+
+
+def test_config_shows_the_running_config_with_defaults(client):
+    response = client.get("/config")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["config"]["full_scan_interval_days"] == 30
+    assert (body["reload_needed"], body["restart_needed"], body["file_error"]) == ([], [], None)
+
+
+def test_config_shows_edits_waiting_for_a_reload_or_restart(client, write_config):
+    write_config(ignore=["build/"], log_level="DEBUG")
+
+    body = client.get("/config").json()
+
+    assert (body["reload_needed"], body["restart_needed"]) == (["ignore"], ["log_level"])
+    client.post("/config/reload")
+    body = client.get("/config").json()
+    assert (body["reload_needed"], body["restart_needed"]) == ([], ["log_level"])
+    assert (body["config"]["ignore"], body["config"]["log_level"]) == (["build/"], "INFO")
+
+
+def test_config_shows_a_broken_file(client, write_config):
+    write_config(max_file_size_mb=0)
+
+    body = client.get("/config").json()
+
+    assert "max_file_size_mb" in body["file_error"]
+    assert body["config"]["max_file_size_mb"] == 100

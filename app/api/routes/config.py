@@ -1,9 +1,15 @@
 from fastapi import APIRouter
 
-from app.api.deps import ReloadConfigDep
-from app.api.schemas.config import ConfigReloadResponse
+from app.api.deps import DescribeConfigDep, ReloadConfigDep
+from app.api.schemas.config import ConfigReloadResponse, ConfigResponse
 
 router = APIRouter(prefix="/config", tags=["config"])
+
+
+@router.get("")
+def get_config(describe: DescribeConfigDep) -> ConfigResponse:
+    """The config in use, and which settings in config.yaml are waiting for a reload or a restart."""
+    return ConfigResponse.model_validate(describe())
 
 
 @router.post("/reload", responses={422: {"description": "config.yaml is missing or invalid"}})

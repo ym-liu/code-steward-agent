@@ -10,7 +10,7 @@ from sqlalchemy import Engine
 
 from app.api.errors import add_error_handlers
 from app.api.routes import artifacts, config, events, library, logs, scans, system
-from app.core.config import Config, load_config
+from app.core.config import RESTART_SETTINGS, Config, ConfigFile, find_changed_settings, load_config
 from app.core.priority import lower_priority
 from app.db.database import open_database
 from app.integrations.ai.ollama import OllamaClient
@@ -24,7 +24,7 @@ from app.services.families import FamilyFinder
 from app.services.inbox import Inbox
 from app.services.library_writer import LibraryWriter
 from app.services.logs import LogReader
-from app.services.models.settings import AISettings, BatchLimits, Settings, SettingsChanges, Topic
+from app.services.models.settings import AISettings, BatchLimits, ConfigStatus, Settings, SettingsChanges, Topic
 from app.services.planner import Planner
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.repositories.explanations import ExplanationRepository
@@ -33,14 +33,13 @@ from app.services.resources import ResourceMeter
 from app.services.scanner import Scanner
 
 CONFIG_PATH = Path("config.yaml")
-# Only apply after a restart
-RESTART_SETTINGS = ["database_path", "log_path", "log_level", "allow_fake_events", "poll_seconds"]
 
 logger = logging.getLogger(__name__)
 
 
 def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
-    startup_config = load_config(config_path)
+    config_file = ConfigFile(config_path)
+    startup_config = config_file.startup
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -67,7 +66,8 @@ def create_app(config_path: Path = CONFIG_PATH) -> FastAPI:
         agent = _build_agent(settings, startup_config.poll_seconds, engine, app.state.artifact_repository, workers)
         app.state.agent = agent
         library_services = [app.state.planner, app.state.library_writer]
-        app.state.reload_config = partial(_reload_config, config_path, startup_config, agent, library_services)
+        app.state.reload_config = partial(_reload_config, config_file, agent, library_services)
+        app.state.describe_config = partial(_describe_config, config_file)
         agent.start()
         try:
             yield
@@ -103,20 +103,35 @@ def _build_agent(
 
 
 def _reload_config(
-    path: Path, startup_config: Config, agent: Agent, library_services: list[Planner | LibraryWriter]
+    config_file: ConfigFile, agent: Agent, library_services: list[Planner | LibraryWriter]
 ) -> SettingsChanges:
     """Re-read config.yaml and hand the services the new settings. The DB only changes on a restart."""
     try:
-        new_config = load_config(path)
+        new_config = config_file.reload()
     except (OSError, ValueError) as error:
         raise InvalidConfigError(str(error)) from error
-    restart_required = [name for name in RESTART_SETTINGS if getattr(new_config, name) != getattr(startup_config, name)]
+    restart_required = config_file.restart_required()
     settings = _to_settings(new_config)
     changes = agent.update_settings(settings, restart_required=restart_required)
     for service in library_services:
         service.use_settings(settings)
     logger.info("Config reloaded, changed: %s", ", ".join(changes.changed + restart_required) or "nothing")
     return changes
+
+
+def _describe_config(config_file: ConfigFile) -> ConfigStatus:
+    running = config_file.running
+    try:
+        edited = find_changed_settings(running, load_config(config_file.path))
+        file_error = None
+    except (OSError, ValueError) as error:
+        edited, file_error = [], str(error)
+    return ConfigStatus(
+        config=running.model_dump(mode="json"),
+        reload_needed=[name for name in edited if name not in RESTART_SETTINGS],
+        restart_needed=[name for name in edited if name in RESTART_SETTINGS],
+        file_error=file_error,
+    )
 
 
 def _to_settings(config: Config) -> Settings:

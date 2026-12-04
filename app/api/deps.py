@@ -8,7 +8,7 @@ from app.services.explainer import Explainer
 from app.services.families import FamilyFinder
 from app.services.library_writer import LibraryWriter
 from app.services.logs import LogReader
-from app.services.models.settings import SettingsChanges
+from app.services.models.settings import ConfigStatus, SettingsChanges
 from app.services.planner import Planner
 from app.services.repositories.artifacts import ArtifactRepository
 from app.services.resources import ResourceMeter
@@ -46,12 +46,17 @@ def _get_resource_meter(request: Request) -> ResourceMeter:
     return request.app.state.resource_meter
 
 
+def _get_describe_config(request: Request) -> Callable[[], ConfigStatus]:
+    return request.app.state.describe_config
+
+
 def _get_reload_config(request: Request) -> Callable[[], SettingsChanges]:
     return request.app.state.reload_config
 
 
 AgentDep = Annotated[Agent, Depends(_get_agent)]
 ArtifactRepositoryDep = Annotated[ArtifactRepository, Depends(_get_artifact_repository)]
+DescribeConfigDep = Annotated[Callable[[], ConfigStatus], Depends(_get_describe_config)]
 ExplainerDep = Annotated[Explainer, Depends(_get_explainer)]
 FamilyFinderDep = Annotated[FamilyFinder, Depends(_get_family_finder)]
 LibraryWriterDep = Annotated[LibraryWriter, Depends(_get_library_writer)]

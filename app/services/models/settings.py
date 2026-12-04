@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -48,6 +49,16 @@ class Settings:
     library_path: Path  # where copies go, also in deny_paths
     topics: list[Topic] = field(default_factory=list)  # "other" is added after them
     ai: AISettings | None = None  # None: AI is off
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConfigStatus:
+    """The config in use, and how config.yaml differs from it now."""
+
+    config: dict[str, Any]  # as in config.yaml, with defaults filled in and ~ expanded
+    reload_needed: list[str]  # settings edited since the last reload
+    restart_needed: list[str]  # settings edited that only apply after a restart
+    file_error: str | None  # config.yaml is missing or invalid now, a reload would fail
 
 
 @dataclass(frozen=True, kw_only=True)
