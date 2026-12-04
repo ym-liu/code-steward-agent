@@ -16,6 +16,12 @@ def get_explanation(session: Session, file_hash: str, model: str, prompt_version
     return session.get(ExplanationRow, (file_hash, model, prompt_version))
 
 
+def delete_explanation(session: Session, file_hash: str, model: str, prompt_version: str) -> None:
+    row = get_explanation(session, file_hash, model, prompt_version)
+    if row is not None:
+        session.delete(row)
+
+
 def list_explanations(
     session: Session, file_hashes: list[str], model: str, prompt_version: str
 ) -> list[ExplanationRow]:

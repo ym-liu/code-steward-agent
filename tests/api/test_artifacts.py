@@ -129,5 +129,12 @@ def test_explanation_says_why_it_is_skipped(client, saved):
     }
 
 
+def test_skipped_file_is_not_explained_again(client, saved):
+    response = client.post(f"/artifacts/{saved[0].id}/explanation")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "AI is off in the config"
+
+
 def test_explanation_of_unknown_artifact_is_not_found(client):
     assert client.get("/artifacts/6f1c2a9e-0b7d-4c1e-9a3f-2d5e8b7c4a10/explanation").status_code == 404

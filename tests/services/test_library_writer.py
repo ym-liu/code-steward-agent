@@ -165,3 +165,16 @@ def test_plan_for_another_library_path_is_refused(planner, writer, save, library
 
     with pytest.raises(LibraryConflictError, match="changed since this plan"):
         writer.start_run(plan)
+
+
+def test_undo_over_edits_in_the_library_is_refused(planner, writer, save, library):
+    save("report.py", "print('report')\n")
+    run(planner, writer)
+    [library_run] = writer.list_runs()
+    copy = library / "data-processing" / "report.py"
+    copy.write_text("print('my edit')\n", encoding="utf-8")
+
+    with pytest.raises(LibraryConflictError, match="commit or undo your edits"):
+        writer.undo(library_run.commit)
+
+    assert copy.read_text(encoding="utf-8") == "print('my edit')\n"

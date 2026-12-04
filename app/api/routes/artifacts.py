@@ -12,6 +12,7 @@ from app.api.schemas.artifacts import (
 )
 from app.api.schemas.explanations import AnswerResponse, ExplanationResponse
 from app.services.models.artifact import NOT_DELETED, Artifact, ArtifactFilters, ArtifactKind, ArtifactStatus
+from app.services.models.explanation import ArtifactExplanation, ExplanationState
 from app.services.repositories.artifacts import ArtifactRepository
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
@@ -63,9 +64,24 @@ def get_artifact(
 def get_explanation(
     artifacts: ArtifactRepositoryDep, explainer: ExplainerDep, artifact_id: UUID
 ) -> ExplanationResponse:
-    """What the local AI says the file does. Scripts and wrappers only, explained while the computer is idle."""
-    artifact = _get_or_404(artifacts, artifact_id)
-    found = explainer.find_explanation(artifact)
+    """What the local AI says the file does. Scripts, wrappers and notebooks, explained while the computer is idle."""
+    return _to_explanation_response(explainer.find_explanation(_get_or_404(artifacts, artifact_id)))
+
+
+@router.post(
+    "/{artifact_id}/explanation",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={404: {"description": "No artifact with this ID"}, 409: {"description": "This file isn't explained"}},
+)
+def explain_again(artifacts: ArtifactRepositoryDep, explainer: ExplainerDep, artifact_id: UUID) -> ExplanationResponse:
+    """Explain the file again, e.g. after a failed or poor answer. It waits its turn, newest files first."""
+    found = explainer.explain_again(_get_or_404(artifacts, artifact_id))
+    if found.state == ExplanationState.SKIPPED:
+        raise HTTPException(status.HTTP_409_CONFLICT, found.reason)
+    return _to_explanation_response(found)
+
+
+def _to_explanation_response(found: ArtifactExplanation) -> ExplanationResponse:
     explanation = found.explanation
     return ExplanationResponse(
         state=found.state,

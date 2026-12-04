@@ -70,6 +70,10 @@ class GitRepo:
         self._git("commit", "--quiet", "--file=-", stdin=message)
         return self.head()
 
+    def has_changes(self) -> bool:
+        """Are committed files changed or deleted on disk? New files don't count."""
+        return bool(self._git("status", "--porcelain", "--untracked-files=no").strip())
+
     def revert(self, sha: str, message: str) -> str:
         """Undo a commit in a new one. Raises `GitConflictError` if later commits changed the same files."""
         try:

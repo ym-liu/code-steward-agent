@@ -141,6 +141,7 @@ class Agent:
             unwatched = [folder for folder in self._settings.watched_folders if folder not in watched]
             return AgentStatus(
                 state=self._state,
+                running_scan=self._scanner.running_scan(),
                 last_scan=replace(self._last_scan) if self._last_scan else None,
                 next_scan_at=self._next_full_scan_at() if waiting else None,
                 error=self._error,

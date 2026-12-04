@@ -66,6 +66,10 @@ class FakeScanner(Scanner):
         self._fail_times = fail_times
         self.block = block
         self._out_of_scope = out_of_scope
+        self.running = None
+
+    def running_scan(self):
+        return self.running
 
     def find_out_of_scope(self, paths):
         return [path for path in paths if path in self._out_of_scope]
@@ -89,7 +93,9 @@ class FakeScanner(Scanner):
         if len(self.triggers) <= self._fail_times:
             raise RuntimeError("disk on fire")
         if self.block and stop is not None:
+            self.running = ScanRun(trigger=trigger, started_at=datetime.now(UTC))
             stop.wait()
+            self.running = None
             return ScanRun(trigger=trigger, started_at=datetime.now(UTC), status=ScanStatus.INTERRUPTED)
         return ScanRun(trigger=trigger, started_at=datetime.now(UTC), status=ScanStatus.COMPLETED)
 
@@ -159,7 +165,7 @@ def test_stop_reaches_a_running_scan(make_agent):
     scanner = FakeScanner(block=True)
     agent = make_agent(scanner)
     agent.start()
-    wait_until(lambda: scanner.triggers)
+    wait_until(lambda: agent.status().running_scan is not None)
 
     agent.stop()
     agent.join()
@@ -239,7 +245,7 @@ def test_requested_full_scan_restarts_the_schedule(make_agent):
     first_next = agent.status().next_scan_at
 
     agent.request_scan(None)
-    wait_until(lambda: agent.status().next_scan_at != first_next)
+    wait_until(lambda: agent.status().next_scan_at not in (None, first_next))  # None while the scan runs
 
     assert agent.status().next_scan_at > first_next
 

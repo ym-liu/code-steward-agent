@@ -15,6 +15,7 @@ class AgentState(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class AgentStatus:
     state: AgentState
+    running_scan: ScanRun | None  # full or requested scan, with its counts so far
     last_scan: ScanRun | None
     next_scan_at: datetime | None
     error: str | None  # last scan or batch error, None once one succeeds

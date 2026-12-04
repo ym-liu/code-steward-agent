@@ -77,7 +77,7 @@ Code Kamaji can ask a model on your own computer what each script and wrapper do
 
 - **Speed**: about 30 seconds per script on a laptop CPU. Copies are explained once.
 - **Your computer stays usable**: it only starts while CPU use is under `max_cpu_percent`, never on battery, and uses half the cores at most. If you get busy mid-answer, it stops and tries again later.
-- **Progress**: `ai` in `/system/status`. Read one with `GET /artifacts/{id}/explanation`.
+- **Progress**: `ai` in `/system/status`. Read one with `GET /artifacts/{id}/explanation`, ask for a new one with `POST` on the same path.
 
 ## Library
 
@@ -85,7 +85,7 @@ Copies of your code, sorted into topic folders in `library_path` (default `~/cod
 
 1. `POST /library/plan`, then review `GET /library/plan`: where each file would go, or why it's skipped
 2. `POST /library/runs` with the plan's `id`: copies the files as one commit. Follow it on `GET /library/runs`
-3. Changed your mind? `POST /library/runs/{commit}/undo`
+3. Changed your mind? `POST /library/runs/{commit}/undo`. Refused while you have edits in the library that aren't committed
 
 - **Never touches your files**: it only reads them, and only writes inside the library. The library is never scanned.
 - **Safe to edit**: a library copy you changed is never overwritten. Files that changed since the plan are skipped.
@@ -106,7 +106,7 @@ uv run uvicorn app.main:create_app --factory --reload
 Then open:
 
 - http://localhost:8000/system/health: checks the API is up
-- http://localhost:8000/system/status: is the agent running, how did the last scan go, and what it uses: CPU, memory, disk
+- http://localhost:8000/system/status: is the agent running, the scan running now and the last one, and what it uses: CPU, memory, disk
 - http://localhost:8000/artifacts: the files Code Kamaji tracks, with filters, e.g. `?kind=script&sensitive=false`
 - http://localhost:8000/artifacts/{id}: one file and its family (copies and edited copies)
 - http://localhost:8000/library/plan: where each file would go in the library, after `POST /library/plan`

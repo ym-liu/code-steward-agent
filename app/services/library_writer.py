@@ -71,6 +71,10 @@ class LibraryWriter:
             run = _find_run(repo, commit)
             if run.undone:
                 raise LibraryConflictError(f"Run {run.commit} is already undone")
+            if repo.has_changes():
+                raise LibraryConflictError(
+                    "Library files changed since the last commit: commit or undo your edits first"
+                )
             try:
                 undo_commit = repo.revert(run.commit, describe_undo(run.message, run.commit))
             except GitConflictError as error:
@@ -163,7 +167,7 @@ def _write(library: LibraryRepository, manifest: dict[PurePosixPath, ManifestEnt
         if not library.copy(file.source, file.target, file.hash):
             return "changed since the plan"
     except OSError as error:
-        return f"can't be read: {error}"
+        return f"can't be copied: {error}"
     manifest[file.target] = ManifestEntry(artifact_id=file.artifact_id, source=file.source, hash=file.hash)
     return None
 

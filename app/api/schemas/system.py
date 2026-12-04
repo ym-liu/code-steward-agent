@@ -37,6 +37,7 @@ class StatusResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     state: AgentState
+    running_scan: ScanRunResponse | None  # full or requested scan, with its counts so far
     last_scan: ScanRunResponse | None
     next_scan_at: datetime | None
     error: str | None

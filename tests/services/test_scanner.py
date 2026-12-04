@@ -411,6 +411,22 @@ def test_renamed_file_gets_the_kind_of_its_new_name(scanner, artifacts, watched)
 # Watcher batches
 
 
+def test_running_scan_shows_its_counts_so_far(scanner, watched, monkeypatch):
+    write(watched / "backup.py")
+    seen = []
+    save = scanner._save
+
+    def save_and_look(artifacts, scan_run):
+        seen.append(scanner.running_scan())
+        save(artifacts, scan_run)
+
+    monkeypatch.setattr(scanner, "_save", save_and_look)
+    scan(scanner)
+
+    assert (seen[0].status, seen[0].created) == (ScanStatus.RUNNING, 1)
+    assert scanner.running_scan() is None
+
+
 def test_watcher_batch_saves_changes_but_not_a_scan_run(scanner, artifacts, scan_runs, watched):
     path = write(watched / "backup.py")
 

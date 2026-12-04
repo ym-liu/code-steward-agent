@@ -222,6 +222,19 @@ def test_invalid_answer_is_saved_as_failed(make_explainer, artifacts, tmp_path):
     assert found.reason == "evidence line 40 isn't in the file"
 
 
+def test_failed_explanation_is_explained_again_on_request(make_explainer, artifacts, tmp_path):
+    artifact = save_file(artifacts, tmp_path, "hello.py", "print('hi')\n")
+    model = FakeModel(ANSWER | {"evidence": [{"line": 40, "claim": "made up"}]})
+    explainer = make_explainer(model)
+    explainer.start()
+    wait_until(lambda: state_of(explainer) == ExplainerState.DONE)
+    model.answer = ANSWER
+
+    assert explainer.explain_again(artifact).state == ExplanationState.WAITING
+    wait_until(lambda: explainer.find_explanation(artifact).state == ExplanationState.READY)
+    assert len(model.prompts) == 2
+
+
 def test_file_changed_since_the_scan_waits_for_the_next_scan(make_explainer, artifacts, tmp_path):
     artifact = save_file(artifacts, tmp_path, "hello.py", "print('hi')\n")
     (tmp_path / "hello.py").write_text("print('changed')\n", encoding="utf-8")

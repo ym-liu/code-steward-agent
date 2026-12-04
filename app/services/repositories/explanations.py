@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db.explanations import (
     UnexplainedFilter,
     count_unexplained_hashes,
+    delete_explanation,
     get_explanation,
     list_explanations,
     list_unexplained_artifacts,
@@ -34,6 +35,10 @@ class ExplanationRepository:
         with Session(self._engine) as session:
             row = get_explanation(session, file_hash, model, prompt_version)
             return _to_explanation(row) if row else None
+
+    def delete(self, file_hash: str, model: str, prompt_version: str) -> None:
+        with Session(self._engine) as session, session.begin():
+            delete_explanation(session, file_hash, model, prompt_version)
 
     def list_ready(self, file_hashes: list[str], model: str, prompt_version: str) -> dict[str, Answer]:
         """The answers that passed the checks, by file hash."""

@@ -1,4 +1,5 @@
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
@@ -45,6 +46,7 @@ class Scanner:
         self._artifacts = artifacts
         self._scan_runs = scan_runs
         self._settings = settings
+        self._running: ScanRun | None = None  # read by the API thread, which only copies it
 
     def use_settings(self, settings: Settings) -> None:
         """Only between scans: a running scan would mix old and new settings."""
@@ -61,14 +63,22 @@ class Scanner:
         scan = ScanRun(trigger=trigger, started_at=datetime.now(UTC))
         self._scan_runs.save(scan)
 
+        self._running = scan
         try:
             completed = self._scan(paths, scan, stop or Event(), lambda artifacts: self._save(artifacts, scan))
         except Exception as error:
             self._finish(scan, ScanStatus.FAILED, str(error))
             raise
+        finally:
+            self._running = None
 
         self._finish(scan, ScanStatus.COMPLETED if completed else ScanStatus.INTERRUPTED)
         return scan
+
+    def running_scan(self) -> ScanRun | None:
+        """The scan running now, with its counts so far."""
+        scan = self._running
+        return None if scan is None else replace(scan)
 
     def check_changes(self, paths: list[Path], stop: Event | None = None) -> ScanCounts | None:
         """Scan the paths of a watcher batch. Like `run_scan`, but no run is saved: batches are too many to keep.

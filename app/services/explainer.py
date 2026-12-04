@@ -136,6 +136,17 @@ class Explainer:
             return ArtifactExplanation(state=ExplanationState.FAILED, reason=explanation.error, explanation=explanation)
         return ArtifactExplanation(state=ExplanationState.READY, reason=None, explanation=explanation)
 
+    def explain_again(self, artifact: Artifact) -> ArtifactExplanation:
+        """Drop the saved explanation, so the file waits for a new one. A skipped file stays skipped."""
+        with self._lock:
+            settings = self._settings
+        found = self.find_explanation(artifact)
+        if settings.ai is None or artifact.hash is None or found.state == ExplanationState.SKIPPED:
+            return found
+        self._explanations.delete(artifact.hash, settings.ai.model, find_prompt_version(settings.topics))
+        self._wake.set()
+        return self.find_explanation(artifact)
+
     def _run(self) -> None:
         while not self._stop.is_set():
             self._wake.clear()
