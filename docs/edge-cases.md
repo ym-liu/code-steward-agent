@@ -9,6 +9,7 @@ Tricky situations to check new code against. Fixes for some of them are in the [
 | Rename / move  | Shows up as one file deleted and another created. Must keep the artifact's ID                       |
 | Atomic save    | Editors write a temp file, then rename it over the original. Must count as a modify, not a new file |
 | Nested folders | A file in two watched folders would be tracked twice. The config rejects nested watched folders     |
+| Reused ID      | Linux reuses a deleted file's ID, so a new file can look like a rename of it. Windows doesn't       |
 
 ## Safety
 

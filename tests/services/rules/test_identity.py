@@ -65,6 +65,28 @@ def test_files_without_hash_are_never_moves():
     assert match_moves([make_artifact(hash=None)], [make_found(hash=None)]) == []
 
 
+def test_same_file_id_is_a_move_even_with_new_content():
+    artifact = make_artifact(file_id="1:42")
+    found = make_found(relative_path=Path("backup_v2.py"), hash="cd34", file_id="1:42")
+
+    assert match_moves([artifact], [found]) == [(artifact, found)]
+
+
+def test_same_file_id_is_a_move_without_hashes():
+    artifact = make_artifact(hash=None, file_id="1:42")
+    found = make_found(hash=None, file_id="1:42")
+
+    assert match_moves([artifact], [found]) == [(artifact, found)]
+
+
+def test_file_id_wins_over_hash():
+    renamed = make_artifact(relative_path=Path("a.py"), file_id="1:42")
+    copied = make_artifact(relative_path=Path("b.py"), file_id="1:7")
+    found = make_found(relative_path=Path("c.py"), file_id="1:7")
+
+    assert match_moves([renamed, copied], [found]) == [(copied, found)]
+
+
 def test_each_vanished_artifact_moves_only_once():
     artifact = make_artifact()
     first = make_found(relative_path=Path("a.py"))

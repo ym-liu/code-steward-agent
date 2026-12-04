@@ -157,6 +157,44 @@ def test_renamed_file_keeps_its_id(scanner, artifacts, watched):
     assert (run.moved, run.created, run.deleted) == (1, 0, 0)
 
 
+def test_file_renamed_and_edited_keeps_its_id(scanner, artifacts, watched):
+    path = write(watched / "backup.py", "v1")
+    scan(scanner)
+    original = by_path(artifacts)["backup.py"]
+
+    renamed = path.rename(watched / "backup_v2.py")
+    renamed.write_text("v2", encoding="utf-8")  # writes in place, so the file ID stays
+    run = scan(scanner)
+
+    found = by_path(artifacts)
+    assert found.keys() == {"backup_v2.py"}
+    assert found["backup_v2.py"].id == original.id
+    assert found["backup_v2.py"].hash != original.hash
+    assert (run.moved, run.created, run.deleted) == (1, 0, 0)
+
+
+def test_renamed_file_too_big_to_hash_keeps_its_id(scanner, artifacts, watched):
+    path = write(watched / "data.py", "x" * 2000)
+    scan(scanner)
+    original = by_path(artifacts)["data.py"]
+
+    path.rename(watched / "data_old.py")
+    scan(scanner)
+
+    assert by_path(artifacts)["data_old.py"].id == original.id
+
+
+def test_file_saved_by_replacing_it_gets_its_new_file_id(scanner, artifacts, watched):
+    path = write(watched / "backup.py", "v1")
+    scan(scanner)
+    old_id = by_path(artifacts)["backup.py"].file_id
+
+    write(watched / "backup.tmp", "v2").replace(path)
+    scan(scanner)
+
+    assert by_path(artifacts)["backup.py"].file_id not in (None, old_id)
+
+
 def test_copied_file_is_new(scanner, artifacts, watched):
     write(watched / "backup.py", "same content")
     scan(scanner)

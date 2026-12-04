@@ -52,7 +52,7 @@ flowchart TB
 - **Scope rules**: `services/rules/scope.py` skips protected and ignored paths. Used by the watcher (passed in by `main.py`), the walk and the API.
 - **Walk**: a full scan walks every watched folder. A batch only checks its own paths. A moved or deleted folder counts as every path under it. Skips symlinks.
 - **Check each file**: hash only if size or `modified_at` changed.
-- **Compare with DB**: sorts files into new, modified, moved and deleted. A batch only judges its own paths. A move is one path vanishing and another appearing with the same hash.
+- **Compare with DB**: sorts files into new, modified, moved and deleted. A batch only judges its own paths. A move is one path vanishing and another appearing with the same file ID (from the OS, kept through renames), or else the same hash.
 - **Classify**: new and modified files, plus files classified by older rules (`classifier_version`).
 - **Save**: in chunks, so a long scan shows progress. Full and requested scans get a scan run. Watcher batches get a log line instead, e.g. paths checked, changes, duration.
 

@@ -24,6 +24,7 @@ def make_row(**changes):
         size=120,
         modified_at="2026-11-29T14:03:00+00:00",
         hash="ab12",
+        file_id=None,
         fingerprint=None,
         error=None,
         kind="script",

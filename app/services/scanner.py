@@ -166,6 +166,7 @@ class Scanner:
     ) -> tuple[list[FoundFile], list[Path]]:
         """Compare every file under `targets` with the DB. Found artifacts are removed from `known`."""
         known_hashes = {artifact.hash for artifact in known.values() if artifact.hash}
+        known_file_ids = {artifact.file_id for artifact in known.values() if artifact.file_id}
         possible_moves: list[FoundFile] = []
         unreadable_folders: list[Path] = []
 
@@ -192,7 +193,7 @@ class Scanner:
                     changed = self._classify(path, artifact) or changed
                 if changed:
                     buffer.add(artifact)
-            elif found.hash in known_hashes:
+            elif found.hash in known_hashes or found.file_id in known_file_ids:
                 possible_moves.append(found)  # can only be told apart from a copy once the walk is done
             else:
                 buffer.add(self._create(root, found))
@@ -255,14 +256,12 @@ class Scanner:
 
         # Unchanged, no need to hash again. Unless it had no hash and now fits under the size limit
         if artifact is not None and _is_unchanged(artifact, before) and (artifact.hash is not None or not can_hash):
-            return FoundFile(
-                relative_path=relative_path, size=before.size, modified_at=before.modified_at, hash=artifact.hash
-            )
+            return _found(relative_path, before, artifact.hash)
 
         file_hash = hash_file(path) if can_hash else None
         if stat_file(path) != before:
             return None
-        return FoundFile(relative_path=relative_path, size=before.size, modified_at=before.modified_at, hash=file_hash)
+        return _found(relative_path, before, file_hash)
 
     def _save(self, artifacts: list[Artifact], scan: ScanRun) -> None:
         self._artifacts.save_all(artifacts)
@@ -289,6 +288,16 @@ def _drop_nested(paths: list[Path]) -> list[Path]:
 
 def _is_under_any(path: Path, folders: list[Path]) -> bool:
     return any(path.is_relative_to(folder) for folder in folders)
+
+
+def _found(relative_path: Path, stat: FileStat, file_hash: str | None) -> FoundFile:
+    return FoundFile(
+        relative_path=relative_path,
+        size=stat.size,
+        modified_at=stat.modified_at,
+        hash=file_hash,
+        file_id=stat.file_id,
+    )
 
 
 def _is_unchanged(artifact: Artifact, stat: FileStat) -> bool:

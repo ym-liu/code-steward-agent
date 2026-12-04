@@ -56,6 +56,7 @@ class FoundFile:
     size: int
     modified_at: datetime
     hash: str | None  # None for files over the size limit
+    file_id: str | None = None  # see FileStat
 
 
 @dataclass(frozen=True, kw_only=True)

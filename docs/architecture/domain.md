@@ -15,6 +15,7 @@ classDiagram
         id
         relative_path
         hash
+        file_id
         size
         modified_at
         fingerprint
@@ -151,6 +152,7 @@ classDiagram
 - **`WatchedRoot.path` + `relative_path`**: the artifact's full location.
 - **`id`**: not derived from the path, so it survives renames.
 - **`hash`**: content fingerprint. `None` for files over the size limit.
+- **`file_id`**: the OS's ID for the file, kept through renames, so a file renamed and edited keeps its `id`. `None` on drives without one.
 - **`fingerprint`**: a simhash of the first 8 KB's lines. Similar files get similar fingerprints. `None` for binary files.
 - **`size` + `modified_at`**: if both are unchanged, the file isn't hashed again.
 - **`kind`**: what the file is (`ArtifactKind`).

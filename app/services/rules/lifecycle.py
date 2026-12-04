@@ -14,6 +14,7 @@ def new_artifact(root: Path, found: FoundFile) -> Artifact:
         size=found.size,
         modified_at=found.modified_at,
         hash=found.hash,
+        file_id=found.file_id,
         status_changed_at=now,
         first_seen=now,
     )
@@ -32,8 +33,9 @@ def apply_found(artifact: Artifact, found: FoundFile) -> bool:
         artifact.modified_at = found.modified_at
         changed = True
 
-    if artifact.hash != found.hash:
+    if (artifact.hash, artifact.file_id) != (found.hash, found.file_id):
         artifact.hash = found.hash
+        artifact.file_id = found.file_id  # saving by replacing the file gives it a new ID
         changed = True
 
     if artifact.error is not None:
@@ -47,6 +49,8 @@ def move(artifact: Artifact, found: FoundFile) -> None:
     artifact.relative_path = found.relative_path
     artifact.size = found.size
     artifact.modified_at = found.modified_at
+    artifact.hash = found.hash  # a file ID match can be renamed and edited
+    artifact.file_id = found.file_id
     artifact.error = None
     if artifact.status != ArtifactStatus.ACTIVE:
         set_status(artifact, ArtifactStatus.ACTIVE)

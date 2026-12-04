@@ -33,6 +33,7 @@ class ArtifactRow(Base):
     size: Mapped[int]
     modified_at: Mapped[str]  # ISO 8601 in UTC, e.g. "2026-11-29T14:03:00+00:00"
     hash: Mapped[str | None]
+    file_id: Mapped[str | None]  # "drive:file", e.g. "2183513662:1125899906842735"
     fingerprint: Mapped[int | None]
     error: Mapped[str | None]
 

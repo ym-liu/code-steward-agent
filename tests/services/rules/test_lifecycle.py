@@ -83,10 +83,10 @@ def test_move_keeps_the_id_and_changes_the_path():
     artifact = make_artifact(status=ArtifactStatus.DELETED, error="gone")
     original_id = artifact.id
 
-    move(artifact, make_found(relative_path=Path("old/backup.py")))
+    move(artifact, make_found(relative_path=Path("old/backup.py"), hash="cd34", file_id="1:42"))
 
     assert artifact.id == original_id
-    assert artifact.relative_path == Path("old/backup.py")
+    assert (artifact.relative_path, artifact.hash, artifact.file_id) == (Path("old/backup.py"), "cd34", "1:42")
     assert artifact.status == ArtifactStatus.ACTIVE
     assert artifact.error is None
 

@@ -10,6 +10,7 @@ from pathlib import Path
 class FileStat:
     size: int
     modified_at: datetime
+    file_id: str | None  # stays the same through renames on the same drive. None if the drive has none
 
 
 def walk_files(
@@ -50,7 +51,8 @@ def is_gone(path: Path) -> bool:
 
 def stat_file(path: Path) -> FileStat:
     stat = path.stat()
-    return FileStat(size=stat.st_size, modified_at=datetime.fromtimestamp(stat.st_mtime, UTC))
+    file_id = f"{stat.st_dev}:{stat.st_ino}" if stat.st_ino else None
+    return FileStat(size=stat.st_size, modified_at=datetime.fromtimestamp(stat.st_mtime, UTC), file_id=file_id)
 
 
 def read_head(path: Path, size: int) -> bytes:

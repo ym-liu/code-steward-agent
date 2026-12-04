@@ -50,6 +50,7 @@ class Artifact:
     size: int
     modified_at: datetime
     hash: str | None = None  # None for files over the size limit
+    file_id: str | None = None  # finds renames, see rules/identity.py. None if the drive has none
     fingerprint: int | None = None  # finds similar files, see rules/families.py. None for binary files
     error: str | None = None  # None if no error
 
