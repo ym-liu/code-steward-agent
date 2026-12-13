@@ -16,7 +16,7 @@ from app.services.rules.classify import decode_text
 from app.services.rules.explanations import EXPLAINED_KINDS, find_prompt_version
 from app.services.rules.plan import LibraryState, plan_files
 from app.services.rules.topics import choose_topic, find_words
-from app.services.rules.units import find_projects, is_project_file, link_files
+from app.services.rules.units import CODE_KINDS, find_projects, is_license, is_project_file, link_files
 
 READ_SIZE = 65536  # bytes of each file read for links and topic hints
 
@@ -49,9 +49,8 @@ class Planner:
             settings = self._settings
         artifacts = self._artifacts.list_all([ArtifactStatus.ACTIVE])
         projects, loose = find_projects(artifacts)
-        members = [artifact for unit in projects for artifact in unit.members]
-        project_files = [artifact for artifact in members if is_project_file(artifact.relative_path)]
-        texts = _read_texts([*loose, *project_files])
+        described = [artifact for project in projects for artifact in _find_description(project)]
+        texts = _read_texts([*(artifact for artifact in loose if artifact.kind in CODE_KINDS), *described])
         units = [*projects, *link_files(loose, texts)]
         ai_topics = self._load_ai_topics(units, settings)
 
@@ -87,6 +86,16 @@ class Planner:
             hashes += [artifact.hash for artifact in unit.members if artifact.kind in EXPLAINED_KINDS and artifact.hash]
         answers = self._explanations.list_ready(hashes, settings.ai.model, find_prompt_version(settings.topics))
         return {file_hash: answer.topic for file_hash, answer in answers.items()}
+
+
+def _find_description(project: Unit) -> list[Artifact]:
+    """The files whose words hint at the project's topic: its README and such, else its code. Not its license."""
+    files = [
+        artifact
+        for artifact in project.members
+        if is_project_file(artifact.relative_path) and not is_license(artifact.relative_path)
+    ]
+    return files or [artifact for artifact in project.members if artifact.kind in CODE_KINDS]
 
 
 def _read_texts(artifacts: list[Artifact]) -> dict[UUID, str]:

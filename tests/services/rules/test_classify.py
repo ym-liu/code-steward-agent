@@ -80,5 +80,37 @@ def test_sensitive_files(name, head, reason):
     assert classify(PurePath(name), head).sensitive_reason == reason
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        'password = request.form["password"]',
+        "password = request.form.get('password')\r",
+        "const password = req.body.password;",
+        "secret = process.env.SECRET",
+        'api_key = os.environ["API_KEY"]',
+        "passwd = getpass.getpass()",
+        "password = sys.argv[1]",
+        "password = args.password",
+    ],
+)
+def test_code_that_reads_a_secret_isnt_sensitive(line):
+    assert classify(PurePath("login.py"), f"{line}\nnext_line = 1\n".encode()).sensitive_reason is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'password = os.getenv("PASSWORD", "hunter22")',
+        'password = request.form["password"] or "hunter22"',
+        'const secret = process.env.SECRET || "hunter22";',
+        "password = request1234",
+        'password = "request.form"',
+        "PASSWORD=hunter22",
+    ],
+)
+def test_secrets_next_to_code_that_reads_one_are_still_found(line):
+    assert classify(PurePath("login.py"), f"{line}\n".encode()).sensitive_reason == "contains a password or key"
+
+
 def test_plain_code_is_not_sensitive():
     assert classify(PurePath("train.py"), TRAIN).sensitive_reason is None

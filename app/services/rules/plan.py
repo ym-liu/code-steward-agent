@@ -7,6 +7,9 @@ from app.services.models.artifact import Artifact
 from app.services.models.family import FamilyRelation
 from app.services.models.library import ManifestEntry, PlanAction, PlannedFile, TopicSource, Unit, UnitKind
 from app.services.rules.families import group_families
+from app.services.rules.units import CODE_KINDS
+
+MAX_DATA_SIZE = 10 * 1024 * 1024  # bigger files a script reads stay out: git keeps every version forever
 
 type TopicChooser = Callable[[Unit], tuple[str, TopicSource]]
 
@@ -50,6 +53,8 @@ def _find_skips(units: list[Unit]) -> dict[UUID, str]:
     for unit in units:
         for artifact in unit.members:
             reason = _find_file_skip(artifact)
+            if reason is None and unit.kind == UnitKind.FILES and not _is_code(artifact):
+                reason = "data file over 10 MB" if artifact.size > MAX_DATA_SIZE else None
             if reason is not None:
                 skips[artifact.id] = reason
 
@@ -60,6 +65,12 @@ def _find_skips(units: list[Unit]) -> dict[UUID, str]:
             skips.setdefault(artifact.id, f"copy of project {original.root / original.folder}")
 
     skips |= _find_single_copies(units, skips)
+
+    # Check: Data files whose code isn't copied
+    for unit in units:
+        if unit.kind == UnitKind.FILES and all(artifact.id in skips for artifact in unit.members if _is_code(artifact)):
+            for artifact in unit.members:
+                skips.setdefault(artifact.id, "the code that reads it isn't copied")
     return skips
 
 
@@ -72,21 +83,22 @@ def _find_file_skip(artifact: Artifact) -> str | None:
 
 
 def _find_single_copies(units: list[Unit], skips: dict[UUID, str]) -> dict[UUID, str]:
-    """Single loose files copied with a bigger unit, or with a newer version anywhere."""
+    """Single loose code files copied with a bigger unit, or with a newer version anywhere."""
     singles = {}
     for unit in units:
-        if unit.is_single_file and unit.members[0].id not in skips:
-            singles[unit.members[0].id] = unit.members[0]
+        code = [artifact for artifact in unit.members if _is_code(artifact)]
+        if unit.kind == UnitKind.FILES and len(code) == 1 and code[0].id not in skips:
+            singles[code[0].id] = code[0]
     names = {artifact.relative_path.name.lower() for artifact in singles.values()}
     hashes = {artifact.hash for artifact in singles.values()}
 
     # Check: Only bigger-unit files that may be related to a single, so families stay quick to group
     copied = []
     for unit in units:
-        if unit.is_single_file:
-            continue
         for artifact in unit.members:
-            if artifact.id not in skips and (artifact.relative_path.name.lower() in names or artifact.hash in hashes):
+            if artifact.id in singles or artifact.id in skips:
+                continue
+            if artifact.relative_path.name.lower() in names or artifact.hash in hashes:
                 copied.append(artifact)
 
     single_skips = {}
@@ -159,7 +171,7 @@ class _Places:
         """Where the unit went last time: its folder, or the file for a single file."""
         for artifact in kept:
             path = self._by_artifact.get(artifact.id)
-            if path is None:
+            if path is None or (unit.kind == UnitKind.FILES and not _is_code(artifact)):  # data can change units
                 continue
             if unit.is_single_file:
                 return path
@@ -210,6 +222,10 @@ class _Places:
         if current != entry.hash:
             return PlanAction.SKIP, "you edited the library copy"
         return PlanAction.UPDATE, None
+
+
+def _is_code(artifact: Artifact) -> bool:
+    return artifact.kind in CODE_KINDS
 
 
 def _full_path(artifact: Artifact) -> Path:

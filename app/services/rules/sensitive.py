@@ -16,6 +16,14 @@ SECRET_NAMES = re.compile(
 )
 SECRET_EXTENSIONS = {".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".kdbx"}
 
+# Code that reads a secret from somewhere instead of holding it, e.g. `request.form["password"]`. Must be the whole
+# value: in `os.getenv("PASSWORD", "hunter22")`, the default is a secret
+READS_SECRET = r"""
+    (?:request|req|os|sys|process|args|getenv|getpass|input)\b [\w.]*
+    (?: (?: \([^\n(),]*\) | \[[^\n\[\],]*\] ) [\w.]* )*
+    [ \t;]* (?:\r?\n|\Z)
+"""
+
 # Secrets written in a file, e.g. `password = "hunter22"`. `keep` is what redact.py leaves in place
 SECRET_CONTENT = [
     (
@@ -26,8 +34,8 @@ SECRET_CONTENT = [
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"), "contains a GitHub token"),
     (
         re.compile(
-            r"""(?P<keep>\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b
-                \s*[:=]\s*['"]?)[^\s'"]{6,}""",
+            rf"""(?P<keep>\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b
+                \s*[:=]\s*+(?!{READS_SECRET})['"]?)[^\s'"]{{6,}}""",
             re.IGNORECASE | re.VERBOSE,
         ),
         "contains a password or key",

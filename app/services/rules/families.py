@@ -47,11 +47,15 @@ def is_variant(a: Artifact, b: Artifact) -> bool:
     return same_name and a.kind == b.kind and distance <= MAX_VARIANT_DISTANCE
 
 
-def build_family(members: list[Artifact]) -> Family:
-    """Picks the mainline: the newest copy, since it's likely the one in use. Then the first seen, then by path."""
-    mainline = min(
+def find_mainline(members: list[Artifact]) -> Artifact:
+    """The newest copy, since it's likely the one in use. Then the first seen, then by path."""
+    return min(
         members, key=lambda artifact: (-artifact.modified_at.timestamp(), artifact.first_seen, *_location(artifact))
     )
+
+
+def build_family(members: list[Artifact]) -> Family:
+    mainline = find_mainline(members)
     others = [artifact for artifact in members if artifact.id != mainline.id]
     duplicates = [artifact for artifact in others if is_duplicate(artifact, mainline)]
     variants = [artifact for artifact in others if not is_duplicate(artifact, mainline)]

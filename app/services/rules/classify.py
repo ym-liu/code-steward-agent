@@ -5,7 +5,7 @@ from pathlib import PurePath
 from app.services.models.artifact import ArtifactKind
 from app.services.rules.sensitive import find_sensitive_reason
 
-CLASSIFIER_VERSION = 4  # raise when the rules change, so older results are redone
+CLASSIFIER_VERSION = 5  # raise when the rules change, so older results are redone
 HEAD_SIZE = 8192  # bytes of each file the rules look at
 
 # Code, by extension

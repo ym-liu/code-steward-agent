@@ -62,6 +62,15 @@ def test_plans_a_wrapper_with_what_it_runs(make_planner, save, watched):
     assert planner.latest() is plan
 
 
+def test_license_words_dont_pick_the_topic(make_planner, save, watched):
+    save("shop/LICENSE", "report report report\n", ArtifactKind.DOCUMENTATION, None)
+    save("shop/app.py", "import torch\n", ArtifactKind.SOURCE)
+
+    planned = by_path(make_planner().build(), watched)
+
+    assert planned["shop/app.py"].target.as_posix() == "machine-learning/shop/app.py"
+
+
 def test_ai_topics_win_when_ai_is_on(make_planner, save, explanations, watched, library_settings):
     report = save("report.py", REPORT)
     answer = Answer(

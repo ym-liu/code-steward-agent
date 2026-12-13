@@ -22,7 +22,7 @@ def make_artifact(path, content=SCRIPT, **changes):
         modified_at=changes.pop("modified_at", NOW),
         hash=changes.pop("hash", hashlib.sha256(data).hexdigest()),
         fingerprint=fingerprint(data),
-        kind=ArtifactKind.SCRIPT,
+        kind=changes.pop("kind", ArtifactKind.SCRIPT),
         status_changed_at=NOW,
         first_seen=NOW,
         **changes,
@@ -194,3 +194,40 @@ def test_older_loose_version_of_a_file_copied_with_its_wrapper_is_skipped():
     planned = plan([files_unit(wrapper, report, name="run_report"), files_unit(older, folder="archive")])
 
     assert planned["archive/report.py"].reason == f"older version of {ROOT / 'reports/report.py'}"
+
+
+def test_older_version_is_skipped_with_the_data_only_it_reads():
+    old = make_artifact("archive/report.py", SCRIPT.replace("task 3", "old 3"))
+    data = make_artifact("archive/sales.csv", "region\n", kind=ArtifactKind.DATA)
+    new = make_artifact("report.py", modified_at=NOW + timedelta(days=1))
+
+    planned = plan([files_unit(old, data, folder="archive"), files_unit(new)])
+
+    assert planned["report.py"].action == PlanAction.COPY
+    assert planned["archive/report.py"].reason == f"older version of {ROOT / 'report.py'}"
+    assert planned["archive/sales.csv"].reason == "the code that reads it isn't copied"
+
+
+def test_big_data_files_stay_out_of_the_library():
+    script = make_artifact("report.py")
+    data = make_artifact("sales.csv", "region\n", kind=ArtifactKind.DATA)
+    data.size = 11 * 1024 * 1024
+
+    planned = plan([files_unit(script, data, name="report")])
+
+    assert planned["sales.csv"].reason == "data file over 10 MB"
+    assert planned["report.py"].action == PlanAction.COPY
+
+
+def test_data_copied_with_another_script_doesnt_move_a_new_one():
+    script = make_artifact("report.py")
+    data = make_artifact("data/sales.csv", "region\n", kind=ArtifactKind.DATA)
+    copied = PurePosixPath("data-processing/plot/data/sales.csv")
+    library = LibraryState(manifest={copied: manifest_entry(data)}, files={copied}, hashes={})
+
+    planned = plan([files_unit(script, data, name="report")], library)
+
+    assert targets(planned) == {
+        "report.py": "data-processing/report/report.py",
+        "data/sales.csv": "data-processing/plot/data/sales.csv",
+    }

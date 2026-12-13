@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from app.services.models.artifact import Artifact, ArtifactKind
@@ -50,17 +50,57 @@ def test_watched_folder_itself_is_never_a_project():
     readme = make_artifact("README.md", ArtifactKind.DOCUMENTATION)
     script = make_artifact("clean.py")
 
-    projects, loose = find_projects([readme, script])
-
-    assert projects == []
-    assert loose == [script]
+    assert find_projects([readme, script]) == ([], [readme, script])
 
 
-def test_only_code_files_are_loose():
+def test_loose_files_no_code_names_are_left_out():
     files = [make_artifact("sales.csv", ArtifactKind.DATA), make_artifact("notes.txt", ArtifactKind.DOCUMENTATION)]
     script = make_artifact("tool.sh", language="Shell")
 
-    assert find_projects([*files, script])[1] == [script]
+    units = link_files([*files, script], {script.id: "echo hi\n"})
+
+    assert [unit.members for unit in units] == [[script]]
+
+
+def test_folder_with_only_a_license_is_a_project():
+    for name in ("LICENSE", "LICENSE.txt", "COPYING"):
+        projects, _ = find_projects([make_artifact(f"repo/{name}", ArtifactKind.DOCUMENTATION)])
+        assert [project.name for project in projects] == ["repo"]
+
+    assert find_projects([make_artifact("repo/license.py")])[0] == []
+
+
+def test_script_takes_along_the_data_it_reads():
+    pipeline = make_artifact("pipeline/run.sh", ArtifactKind.WRAPPER, "Shell")
+    scraper = make_artifact("pipeline/scrape.js", language="JavaScript")
+    urls = make_artifact("pipeline/urls.txt", ArtifactKind.DOCUMENTATION)
+    config = make_artifact("pipeline/configs/base.yaml", ArtifactKind.CONFIG)
+    readme = make_artifact("README.md", ArtifactKind.DOCUMENTATION)
+    texts = {
+        pipeline.id: "# see ../README.md\nnode scrape.js urls.txt > out.jsonl\n",
+        scraper.id: 'load("configs/base.yaml")\n',
+    }
+
+    units = link_files([pipeline, scraper, urls, config, readme], texts)
+
+    assert [unit.name for unit in units] == ["run"]
+    assert paths(units[0].members) == [
+        "pipeline/configs/base.yaml",
+        "pipeline/run.sh",
+        "pipeline/scrape.js",
+        "pipeline/urls.txt",
+    ]
+
+
+def test_shared_data_goes_with_the_newest_script_and_keeps_programs_apart():
+    old = make_artifact("plot.py")
+    new = make_artifact("report.py")
+    new.modified_at = NOW + timedelta(days=1)
+    sales = make_artifact("sales.csv", ArtifactKind.DATA)
+
+    units = link_files([old, new, sales], {old.id: 'open("sales.csv")', new.id: 'open("sales.csv")'})
+
+    assert [paths(unit.members) for unit in units] == [["plot.py"], ["report.py", "sales.csv"]]
 
 
 def test_wrapper_takes_along_the_script_it_runs_and_its_imports():
