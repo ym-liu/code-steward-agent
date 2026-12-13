@@ -137,11 +137,13 @@ tests/
 ├── db/                     # temp SQLite
 ├── integrations/           # real file system, real watchdog
 ├── api/                    # FastAPI TestClient
-└── demo/                   # runs the demo walk-through
+└── demo/                   # runs the demo steps
 
 demo/
 ├── files/                  # sample files, not our code: lint skips them
-└── run.py                  # starts the server on a copy of files/ and calls the API
+├── server.py               # starts the server on a copy of files/
+├── client.py               # shared by the steps: API calls and printing
+└── step1_scan.py ...       # one script per feature, calls the API
 ```
 
 - **`api/routes/` and `api/schemas/`**: one file per resource in each, e.g. `routes/scans.py` and `schemas/scans.py`. Schemas are only the JSON shape.

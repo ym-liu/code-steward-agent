@@ -60,13 +60,31 @@ Then set `watched_folders` to the folders you want scanned. To apply later edits
 
 ## Demo
 
-See Code Kamaji work on a small set of files in [`demo/files/`](demo/files), without a config:
+See Code Kamaji work on a small set of files in [`demo/files/`](demo/files), without a config. Use two terminals.
+
+**Terminal 1**: start the server and keep its logs visible. Each start resets `~/code-kamaji-demo`, except for the AI's answers. Open that folder to watch the files change:
 
 ```bash
-uv run python -m demo.run
+uv run python -m demo.server
 ```
 
-It copies the files to a temp folder, starts the server, and walks through the scan, kinds, sensitive files, a family, a live edit, and a library plan and run. The server keeps running for `/docs` until Ctrl+C.
+**Terminal 2**: run the steps in order. Steps 2, 3 and 5 wait for Enter before each action:
+
+```bash
+uv run python -m demo.step1_scan
+uv run python -m demo.step2_files
+uv run python -m demo.step3_watch
+uv run python -m demo.step4_explain
+uv run python -m demo.step5_library
+uv run python -m demo.step6_logs
+```
+
+- **1, scan**: is it running, and what did the startup scan find
+- **2, files**: kinds, sensitive files and a family of copies
+- **3, watch**: create, edit, rename and delete a file, and see it noticed
+- **4, explain**: what the local AI says a script does. Needs the [AI setup](#ai-explanations-optional), skipped without it. The first answers take a few minutes, so start the server early once
+- **5, library**: plan, copy, update and undo, with a project kept whole
+- **6, logs**: everything it did
 
 ## AI explanations (optional)
 

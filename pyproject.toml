@@ -85,7 +85,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"demo/run.py" = ["T20"]  # the demo prints on purpose
+"demo/*.py" = ["T20"]  # the demo prints on purpose
 
 [tool.ty.src]
 exclude = ["demo/files"]
