@@ -83,7 +83,7 @@ uv run python -m demo.step6_logs
 - **2, files**: kinds, sensitive files and a family of copies
 - **3, watch**: create, edit, rename and delete a file, and see it noticed
 - **4, explain**: what the local AI says a script does. Needs the [AI setup](#ai-explanations-optional), skipped without it. The first answers take a few minutes, so start the server early once
-- **5, library**: plan, copy, update and undo, with a project kept whole
+- **5, library**: plan, copy, update and undo, and whether the AI or keywords picked each topic
 - **6, logs**: everything it did
 
 ## AI explanations (optional)
@@ -94,6 +94,7 @@ Code Kamaji can ask a model on your own computer what each script and wrapper do
 2. Set `ai: {enabled: true}` in `config.yaml`, then `POST /config/reload`
 
 - **Speed**: about 30 seconds per script on a laptop CPU. Copies are explained once.
+- **Memory**: needs about 4.6 GB free to load the model, and waits until there is.
 - **Your computer stays usable**: it only starts while CPU use is under `max_cpu_percent`, never on battery, and uses half the cores at most. If you get busy mid-answer, it stops and tries again later.
 - **Progress**: `ai` in `/system/status`. Read one with `GET /artifacts/{id}/explanation`, ask for a new one with `POST` on the same path.
 
@@ -107,7 +108,7 @@ Copies of your code, sorted into topic folders in `library_path` (default `~/cod
 
 - **Never touches your files**: it only reads them, and only writes inside the library. The library is never scanned.
 - **Safe to edit**: a library copy you changed is never overwritten. Files that changed since the plan are skipped.
-- **Topics**: from AI explanations if AI is on, otherwise from `hints` words in names and code. `INDEX.md` lists every copy.
+- **Topics**: a fixed list, set by `topics` in `config.yaml`. The AI picks one if it's on, otherwise the `hints` words in names and code do. `INDEX.md` lists every copy.
 
 ## Run
 

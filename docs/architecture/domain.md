@@ -90,6 +90,7 @@ classDiagram
         script
         wrapper
         source
+        notebook
         binary
         config
         data
@@ -142,7 +143,7 @@ classDiagram
 | WatchedRoot | Folder from `config.yaml`, and whether it's reachable                       |
 | Artifact    | One tracked file. Keeps its `id` through edits and renames                  |
 | Family      | Copies of the same file: one mainline (main version) + duplicates, variants |
-| Explanation | What a local AI says a script does. One per content, so copies share it     |
+| Explanation | What a local AI says a file does. One per content, so copies share it       |
 | Unit        | Files copied together: a project, or a loose file with what it runs         |
 | PlannedFile | Where a file would go in the library, and whether to copy it                |
 | ScanRun     | One full or requested scan: trigger, outcome, timing, change counts         |
@@ -167,13 +168,13 @@ classDiagram
   - **`unknown`**: anything Code Kamaji can't classify yet.
 - **`language`**: for code, e.g. `Python`. `None` otherwise.
 - **`confidence` + `reasons`**: how sure the rules are (0 to 1) and why, e.g. `extension .py`, `has a main entry point`.
-- **`sensitive_reason`**: why the file may hold secrets, e.g. `secret file name`. `None` if it doesn't. Sensitive files are never copied to the library or sent to AI. Config files are sensitive by default.
+- **`sensitive_reason`**: why the file may hold secrets, e.g. `secret file name`. `None` if it doesn't. Sensitive files are never copied to the library or sent to AI. Config files are sensitive by default. Code that only reads a secret, e.g. `request.form["password"]`, isn't.
 - **`classifier_version`**: version of the rules that set `kind`. Better rules only redo older results.
 - **`status`**: see [states](states.md).
 - **`Artifact.error`**: the current problem reading the file, e.g. permission denied. `None` if there is none. Not a state.
 - **`Explanation`**: keyed by `hash`, `model` and `prompt_version`, so an edit, a new model or new topics get a new one.
   - **`evidence`**: line numbers that back the answer. Each must be a line the model was shown.
-  - **`error`**: why the answer failed the checks. `None` if it passed. A failed one isn't retried: same input, same answer.
+  - **`error`**: why the answer failed the checks. `None` if it passed. A failed one is only retried with `POST /artifacts/{id}/explanation`.
 - **`ScanRun.trigger`**: why a scan ran (`ScanTrigger`).
   - **`startup`**: every time Code Kamaji starts.
   - **`scheduled`**: every `full_scan_interval_days`.
@@ -189,12 +190,12 @@ classDiagram
   - **`mainline`**: the newest `modified_at`, likely the copy in use.
   - Members link through each other, e.g. a variant of a renamed copy joins too.
 - **Unit**: built on request for a library plan, never saved.
-  - **`project`**: the highest folder with a project file, e.g. `pyproject.toml`, `package.json` or a README. Copied whole, layout kept. The watched folder itself never counts.
-  - **`files`**: a loose script, wrapper or source file, plus the loose files it names: what it runs, what it imports.
+  - **`project`**: the highest folder with a project file, e.g. `pyproject.toml`, `package.json`, a README or a license. Copied whole, layout kept, except sensitive files. The watched folder itself never counts.
+  - **`files`**: a loose script, wrapper, notebook or source file, plus the loose files it runs, imports or reads, e.g. a `.csv`. A data file goes with the newest code that names it. Loose files no code names aren't in the plan.
 - **PlannedFile**: one per unit member, in a plan kept in memory until the next `POST /library/plan`.
-  - **`topic`**: the library folder. The most common topic in the AI's explanations, else the topic with the most hints in names and code, else `other`. `topic_source` says which.
+  - **`topic`**: the library folder. The most common topic in the AI's explanations, else the topic with the most hints in names and code, else `other`. `topic_source` says which. Topics are a fixed list, set by `topics` in the config.
   - **`target`**: `<topic>/<unit name>/<path in the unit>`, or `<topic>/<file name>` for a single file. Taken names get `-2`, `-3`. Once copied, a file keeps its place, even if its topic changes.
-  - **`skip`**: sensitive, too big, a copy of a project or file that is copied, an older version of a loose file, or a library copy you edited or deleted.
+  - **`skip`**: sensitive, too big (over 10 MB for a data file), a copy of a project or file that is copied, an older version of a loose file, or a library copy you edited or deleted.
 
 ## Not in the model
 

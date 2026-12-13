@@ -36,11 +36,11 @@ Tricky situations to check new code against. Fixes for some of them are in the [
 
 ## Availability
 
-| Case                     | Watch out for                                                    |
-| ------------------------ | ---------------------------------------------------------------- |
-| Watched folder goes away | Unplugged drive or network share. Files are missing, not deleted |
-| Unreadable folder        | Permission denied. Its files must not look deleted               |
-| No file events           | Network and USB drives often send none. Changes go unnoticed     |
+| Case                     | Watch out for                                                       |
+| ------------------------ | ------------------------------------------------------------------- |
+| Watched folder goes away | Unplugged drive or network share. Files are missing, not deleted    |
+| Unreadable folder        | Permission denied. Its files must not look deleted                  |
+| No file events           | Network and USB drives often send none. List them in `poll_folders` |
 
 ## Lifecycle
 
@@ -51,3 +51,21 @@ Tricky situations to check new code against. Fixes for some of them are in the [
 | Config reload     | Watched folders change while running. Records under a removed one become untracked, not deleted |
 | Reload mid-scan   | The running scan uses the old settings. It's interrupted and redone                             |
 | New DB path       | Can't switch DBs while running. Applies after a restart, shown in `restart_required`            |
+
+## Library
+
+| Case                    | Watch out for                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| Edited library copy     | Updating it would lose the edit. It's skipped                                                |
+| Source changed mid-plan | The plan was reviewed with the old content. The file is skipped, and planned again next time |
+| Shared data file        | Two scripts read the same CSV. It goes with the newest one, so the other's copy misses it    |
+| Same name twice         | Two `main.py` in one topic. The second gets `-2`                                             |
+| Secrets in git          | Undo doesn't remove them from the history. Sensitive files must never be copied              |
+
+## AI
+
+| Case                   | Watch out for                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| Wrong answer           | It can sound right and be wrong. Evidence must point at real lines, and you review the plan |
+| Instructions in a file | A comment can tell the AI what to answer. It can only fill in the answer, never act         |
+| Computer gets busy     | The answer must stop right away, not after it's done                                        |

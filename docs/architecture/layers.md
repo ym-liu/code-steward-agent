@@ -143,7 +143,7 @@ demo/
 ├── files/                  # sample files, not our code: lint skips them
 ├── server.py               # starts the server on a copy of files/
 ├── client.py               # shared by the steps: API calls and printing
-└── step1_scan.py ...       # one script per feature, calls the API
+└── step1_scan.py ...       # one script per feature, step1 to step6, calls the API
 ```
 
 - **`api/routes/` and `api/schemas/`**: one file per resource in each, e.g. `routes/scans.py` and `schemas/scans.py`. Schemas are only the JSON shape.

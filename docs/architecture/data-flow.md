@@ -56,6 +56,23 @@ flowchart TB
 - **Classify**: new and modified files, plus files classified by older rules (`classifier_version`).
 - **Save**: in chunks, so a long scan shows progress. Full and requested scans get a scan run. Watcher batches get a log line instead, e.g. paths checked, changes, duration.
 
+## From artifacts to the library
+
+```mermaid
+flowchart LR
+    db[("SQLite")] --> explain["Explain<br/>local AI, while idle"]
+    explain -- "summary, topic" --> db
+    db --> plan["Plan<br/>group, pick topics, skip copies"]
+    plan --> review{{"You review"}}
+    review --> run["Run<br/>copy, commit"]
+    run --> library[("Library")]
+    run -. "undo: git revert" .-> library
+```
+
+- **Explain** (optional): scripts, wrappers and notebooks, newest first. Secrets are hidden before the AI sees a file, and its answer is checked.
+- **Plan**: `POST /library/plan`. Topics come from the AI's answers, else from keyword hints. See [domain](domain.md#rules).
+- **Run**: `POST /library/runs`. Files that changed since the plan are skipped.
+
 ## Ownership
 
 - **Service loop**: writes artifacts and scan runs, and is the only thing that scans. Runs at idle CPU and disk priority.

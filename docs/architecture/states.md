@@ -7,6 +7,7 @@ What changes state, and when.
 | Service  | Is the agent on?         | One                            | No, memory only |
 | Artifact | What happened to a file? | One per file                   | Yes             |
 | Scan     | How did a scan end?      | One per full or requested scan | Yes             |
+| AI       | What is the AI doing?    | One                            | No, memory only |
 
 ## Service
 
@@ -79,3 +80,28 @@ stateDiagram-v2
 - **Created**: when the scan starts. Requested scans wait in the inbox until then.
 - **Failed**: set by the scan when it catches the error.
 - **Interrupted**: set on stop, or on the next startup for runs a crash left marked Running.
+
+## AI
+
+Shown as `ai` in `GET /system/status`, with a `reason` when it waits.
+
+```mermaid
+stateDiagram-v2
+    [*] --> WaitingForIdle: file to explain
+    WaitingForIdle --> Explaining: computer idle
+    Explaining --> WaitingForIdle: next file, or computer busy
+    Explaining --> Done: nothing left
+    Done --> WaitingForIdle: new or edited file
+```
+
+| State            | Meaning                                         |
+| ---------------- | ----------------------------------------------- |
+| Waiting for idle | CPU busy, on battery, or not enough free memory |
+| Explaining       | Working on one file                             |
+| Done             | Nothing to explain                              |
+| Not ready        | Ollama isn't running, or the model isn't pulled |
+| Off              | `ai.enabled` is false                           |
+| Stopped          | The agent is stopped                            |
+
+- **Computer busy mid-answer**: the answer is dropped and the file waits again.
+- **Done, not ready**: looks again every minute.

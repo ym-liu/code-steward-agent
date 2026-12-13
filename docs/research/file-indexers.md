@@ -29,8 +29,8 @@ How real tools keep track of millions of files, and what Code Kamaji borrows fro
 | Diff, don't redo            | ✅ "Compare with DB" step                               |
 | First run vs after          | ✅ Size + `modified_at` check. No OS change log (admin) |
 | Excluded folders            | ✅ `ignore` in config, with .gitignore rules            |
-| Low process priority        | ✅ In the design (context, data flow)                   |
+| Low process priority        | ✅ Idle CPU and lowest disk priority                    |
 | Versioned processing        | ✅ `classifier_version` per artifact                    |
-| Plugins per file type       | 🔜 Later: fits "recognize any file type", and AI later  |
-| Back off while user is busy | 🔜 Later: needs idle detection                          |
+| Plugins per file type       | 🔜 Later: fits "recognize any file type"                |
+| Back off while user is busy | ✅ AI only. Scans rely on low priority                  |
 | Worker processes            | 🔜 Much later: crash isolation                          |
