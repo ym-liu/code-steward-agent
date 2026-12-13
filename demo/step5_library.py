@@ -7,6 +7,7 @@ import httpx2
 from demo.client import find_file, find_watched, get, pause, post, relative, run, section, title, wait_until
 
 EDITED = "reports/helpers.py"
+PICKED_BY = {"ai": "AI", "hints": "keywords", "nothing": "no match"}
 
 
 def main(client: httpx2.Client) -> None:
@@ -43,10 +44,11 @@ def main(client: httpx2.Client) -> None:
 
 def _plan(client: httpx2.Client, watched: Path) -> str:
     plan_id = post(client, "/library/plan")["id"]
-    section("Plan")
+    section("Plan: the file, what picked its topic, where it goes")
     for file in get(client, "/library/plan")["items"]:
         where = file["target"] or file["reason"].replace(str(watched), "").replace("\\", "/")
-        print(f"  {file['action']:<7} {relative(file['source'], watched):<26} {where}")
+        picked_by = PICKED_BY.get(file["topic_source"], "")
+        print(f"  {file['action']:<7} {relative(file['source'], watched):<26} {picked_by:<9} {where}")
     return plan_id
 
 

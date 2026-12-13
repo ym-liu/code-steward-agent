@@ -40,10 +40,10 @@ def test_steps_run_in_order_without_errors(tmp_path, monkeypatch, capsys):
     assert "Moved: same ID" in output
     assert "AI: off" in output
     assert "sales_average.ipynb        notebook" in output
-    assert "weather/cities.py          web-and-network/weather/cities.py" in output
-    assert "run_report.bat             data-processing/run_report/run_report.bat" in output
+    assert "weather/cities.py          keywords  web-and-network/weather/cities.py" in output
+    assert "run_report.bat             keywords  data-processing/run_report/run_report.bat" in output
     assert "Copy 8 files" in output
-    assert "update  reports/helpers.py" in output
+    assert "update  reports/helpers.py         no match  other/helpers.py" in output
     assert "puts the old copy back" in output
     assert "Library run undone" in output
     assert "def shout" in (folder / "scripts" / "reports" / "helpers.py").read_text()
