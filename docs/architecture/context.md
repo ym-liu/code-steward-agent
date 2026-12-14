@@ -36,4 +36,4 @@ flowchart LR
 - **Permissions**: runs as the user who launched it. Never asks for admin.
 - **Local only**: nothing leaves the machine. The AI runs on it too.
 - **Low impact**: idle CPU and disk priority: uses spare capacity, yields to other apps.
-- **Logs**: kept out of SQLite so they still work when the DB fails.
+- **Logs**: what it did, and refused requests with the reason. Kept out of SQLite so they still work when the DB fails.

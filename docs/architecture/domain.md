@@ -1,6 +1,18 @@
 # Domain model
 
-Core concepts and how they relate. Fields only, no methods.
+Core concepts and how they relate.
+
+| Concept     | What it is                                                                  |
+| ----------- | --------------------------------------------------------------------------- |
+| WatchedRoot | Folder from `config.yaml`, and whether it's reachable                       |
+| Artifact    | One tracked file. Keeps its `id` through edits and renames                  |
+| Family      | Copies of the same file: one mainline (main version) + duplicates, variants |
+| Explanation | What a local AI says a file does. One per content, so copies share it       |
+| Unit        | Files copied together: a project, or loose code with what it runs or reads  |
+| PlannedFile | Where a file would go in the library, and whether to copy it                |
+| ScanRun     | One full or requested scan: trigger, outcome, timing, change counts         |
+
+The diagram shows fields only, no methods.
 
 ```mermaid
 classDiagram
@@ -137,16 +149,6 @@ classDiagram
     style Artifact opacity:1,stroke-width:3px
     style ScanRun opacity:1,stroke-width:3px
 ```
-
-| Concept     | What it is                                                                  |
-| ----------- | --------------------------------------------------------------------------- |
-| WatchedRoot | Folder from `config.yaml`, and whether it's reachable                       |
-| Artifact    | One tracked file. Keeps its `id` through edits and renames                  |
-| Family      | Copies of the same file: one mainline (main version) + duplicates, variants |
-| Explanation | What a local AI says a file does. One per content, so copies share it       |
-| Unit        | Files copied together: a project, or a loose file with what it runs         |
-| PlannedFile | Where a file would go in the library, and whether to copy it                |
-| ScanRun     | One full or requested scan: trigger, outcome, timing, change counts         |
 
 ## Fields
 

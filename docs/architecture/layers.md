@@ -51,7 +51,7 @@ app/
 │   └── priority.py         # lowers CPU and disk priority at startup
 ├── api/
 │   ├── deps.py             # Depends functions that hand routes the services
-│   ├── errors.py           # turns service errors into HTTP responses
+│   ├── errors.py           # turns service errors into HTTP responses, logs refused requests
 │   ├── routes/
 │   │   ├── artifacts.py    # /artifacts
 │   │   ├── config.py       # /config, /config/reload
@@ -106,7 +106,7 @@ app/
 │       ├── redact.py       # hides secrets before the AI sees a file
 │       ├── explanations.py # which files, prompt, answer checks
 │       ├── topics.py       # library topics, plus "other", and choosing one
-│       ├── units.py        # projects, and loose files with what they run or import
+│       ├── units.py        # projects, and loose code with the files it runs, imports or reads
 │       ├── plan.py         # skips copies, places units: copy, update, keep, skip
 │       ├── groups.py       # joins linked items into groups
 │       ├── library.py      # INDEX.md and commit message text

@@ -26,7 +26,9 @@ A local background agent that finds and organizes scripts and other code artifac
 - **[State machines](docs/architecture/states.md)**: service, artifact and scan states
 - **[Domain model](docs/architecture/domain.md)**: the core concepts and their fields
 - **[Code layers](docs/architecture/layers.md)**: folders, imports and where code goes
+- **[Edge cases](docs/edge-cases.md)**: tricky situations to check new code against
 - **[File indexers](docs/research/file-indexers.md)**: how real indexers work, and what we borrow
+- **[TODO](docs/todo.md)**: known gaps and ideas for later
 
 ## Setup
 
@@ -40,9 +42,11 @@ winget install --id=astral-sh.uv -e
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-**2. Install everything else:**
+**2. Get the code and install everything else:**
 
 ```bash
+git clone https://github.com/ym-liu/code-steward-agent.git
+cd code-steward-agent
 uv sync
 uv run pre-commit install
 ```
@@ -57,6 +61,13 @@ cp config.example.yaml config.yaml
 ```
 
 Then set `watched_folders` to the folders you want scanned. To apply later edits without a restart, call `POST /config/reload`. `GET /config` shows the config in use and which edits still wait for a reload or a restart.
+
+**4. First run:**
+
+1. [Start the server](#run), then open http://localhost:8000/docs to call the API from your browser
+2. `GET /system/status`: wait until `last_scan` is filled in. A big folder can take a while
+3. `GET /artifacts`: see what it found
+4. [Build the library](#library): plan, review, then copy
 
 ## Demo
 
@@ -83,7 +94,7 @@ uv run python -m demo.step6_logs
 - **2, files**: kinds, sensitive files and a family of copies
 - **3, watch**: create, edit, rename and delete a file, and see it noticed
 - **4, explain**: what the local AI says a script does. Needs the [AI setup](#ai-explanations-optional), skipped without it. The first answers take a few minutes, so start the server early once
-- **5, library**: plan, copy, update and undo, and whether the AI or keywords picked each topic
+- **5, library**: plan, copy, update and undo, and whether the AI or keywords picked each topic. Needs [git](https://git-scm.com/downloads)
 - **6, logs**: everything it did
 
 ## AI explanations (optional)
@@ -130,7 +141,7 @@ Then open:
 - http://localhost:8000/artifacts/{id}: one file and its family (copies and edited copies)
 - http://localhost:8000/library/plan: where each file would go in the library, after `POST /library/plan`
 - http://localhost:8000/library/runs: library runs, newest first
-- http://localhost:8000/logs: what Code Kamaji did, newest first (also in `~/.code-kamaji/kamaji.log`)
+- http://localhost:8000/logs: what Code Kamaji did or refused, newest first (also in `~/.code-kamaji/kamaji.log`)
 - http://localhost:8000/docs: interactive docs to try every endpoint
 
 ## Test
