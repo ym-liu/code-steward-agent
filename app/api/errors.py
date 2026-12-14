@@ -1,5 +1,10 @@
-from fastapi import FastAPI, Request, status
+import logging
+
+from fastapi import FastAPI, Request, Response, status
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
 from app.services.errors import (
     AgentStateError,
@@ -11,35 +16,48 @@ from app.services.errors import (
     UnknownLibraryRunError,
 )
 
+STATUS_CODES: dict[type[Exception], int] = {
+    AgentStateError: status.HTTP_409_CONFLICT,
+    GitMissingError: status.HTTP_503_SERVICE_UNAVAILABLE,
+    InvalidConfigError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    InvalidLibraryError: status.HTTP_409_CONFLICT,
+    LibraryConflictError: status.HTTP_409_CONFLICT,
+    UnknownLibraryRunError: status.HTTP_404_NOT_FOUND,
+}
+
+MAX_REASON = 500  # characters logged, since a request can list thousands of paths
+
+logger = logging.getLogger(__name__)
+
 
 def add_error_handlers(app: FastAPI) -> None:
-    """Turn service errors into HTTP responses, shaped like FastAPI's own `{"detail": ...}`."""
+    """Turn service errors into HTTP responses, shaped like FastAPI's own `{"detail": ...}`, and log refusals."""
 
-    @app.exception_handler(AgentStateError)
-    def handle_agent_state_error(_request: Request, error: AgentStateError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, status.HTTP_409_CONFLICT)
+    def handle_service_error(request: Request, error: Exception) -> JSONResponse:
+        _log_refusal(request, str(error))
+        return JSONResponse({"detail": str(error)}, STATUS_CODES[type(error)])
 
-    @app.exception_handler(InvalidConfigError)
-    def handle_invalid_config_error(_request: Request, error: InvalidConfigError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+    for error_type in STATUS_CODES:
+        app.add_exception_handler(error_type, handle_service_error)
 
     @app.exception_handler(OutOfScopeError)
-    def handle_out_of_scope_error(_request: Request, error: OutOfScopeError) -> JSONResponse:
-        detail = {"message": str(error), "paths": [str(path) for path in error.paths]}
-        return JSONResponse({"detail": detail}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+    def handle_out_of_scope_error(request: Request, error: OutOfScopeError) -> JSONResponse:
+        paths = [str(path) for path in error.paths]
+        _log_refusal(request, f"{error}: {', '.join(paths)}")
+        return JSONResponse({"detail": {"message": str(error), "paths": paths}}, status.HTTP_422_UNPROCESSABLE_CONTENT)
 
-    @app.exception_handler(InvalidLibraryError)
-    def handle_invalid_library_error(_request: Request, error: InvalidLibraryError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, status.HTTP_409_CONFLICT)
+    @app.exception_handler(HTTPException)
+    async def handle_http_exception(request: Request, error: HTTPException) -> Response:
+        _log_refusal(request, str(error.detail))
+        return await http_exception_handler(request, error)
 
-    @app.exception_handler(LibraryConflictError)
-    def handle_library_conflict_error(_request: Request, error: LibraryConflictError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, status.HTTP_409_CONFLICT)
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+        _log_refusal(request, "; ".join(problem["msg"] for problem in error.errors()))
+        return await request_validation_exception_handler(request, error)
 
-    @app.exception_handler(UnknownLibraryRunError)
-    def handle_unknown_library_run_error(_request: Request, error: UnknownLibraryRunError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, status.HTTP_404_NOT_FOUND)
 
-    @app.exception_handler(GitMissingError)
-    def handle_git_missing_error(_request: Request, error: GitMissingError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, status.HTTP_503_SERVICE_UNAVAILABLE)
+def _log_refusal(request: Request, reason: str) -> None:
+    """Only requests that change something: a failed read blocks nothing."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        logger.warning("Refused %s %s: %s", request.method, request.url.path, " ".join(reason.split())[:MAX_REASON])
